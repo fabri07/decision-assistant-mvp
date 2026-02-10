@@ -24,7 +24,7 @@ def process_file(self, attachment_id: str, business_id: str, event_id: Optional[
     """
     from app.database import SessionLocal
     from app.etl.pipeline import process_attachment
-    from app.modelo import TaskJob, AutomationEvent
+    from app.models import TaskJob, AutomationEvent
     
     db = SessionLocal()
     
@@ -98,7 +98,7 @@ def process_automation(
     3. Generación de decisiones
     """
     from app.database import SessionLocal
-    from app.modelo import AutomationEvent
+    from app.models import AutomationEvent
     
     db = SessionLocal()
     

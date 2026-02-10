@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Dict, Any, Optional, List
 from sqlalchemy.orm import Session
 
-from app.modelo import StagingData
+from app.models import StagingData
 from app.etl.ingestion import update_stage
 
 

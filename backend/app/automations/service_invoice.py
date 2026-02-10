@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.automations.base import AutomationProcessor
-from app.modelo import WeeklyMetric
+from app.models import WeeklyMetric
 
 
 class ServiceInvoiceProcessor(AutomationProcessor):

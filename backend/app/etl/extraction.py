@@ -10,7 +10,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 import logging
 
-from app.modelo import Attachment, StagingData
+from app.models import Attachment, StagingData
 from app.etl.ingestion import update_stage
 
 logger = logging.getLogger(__name__)

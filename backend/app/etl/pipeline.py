@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Dict, Optional
 from sqlalchemy.orm import Session
 
-from app.modelo import Attachment
+from app.models import Attachment
 from app.etl.ingestion import update_stage
 from app.etl.classification import classify_document
 from app.etl.extraction import extract_document
@@ -107,7 +107,7 @@ def get_pipeline_status(db: Session, attachment_id: str) -> Dict:
     if not attachment:
         return {"error": "Attachment not found"}
     
-    from app.modelo import StagingData
+    from app.models import StagingData
     
     staging_stats = db.query(StagingData).filter(
         StagingData.attachment_id == attachment_id

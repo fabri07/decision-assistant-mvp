@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modelo import NLPPrediction
+from app.models import NLPPrediction
 
 
 router = APIRouter(prefix="/nlp", tags=["nlp"])

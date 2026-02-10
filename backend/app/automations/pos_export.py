@@ -7,7 +7,7 @@ from collections import Counter
 from sqlalchemy.orm import Session
 
 from app.automations.base import AutomationProcessor
-from app.modelo import Product
+from app.models import Product
 
 
 class PosExportProcessor(AutomationProcessor):

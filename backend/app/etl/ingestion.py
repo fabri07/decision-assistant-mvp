@@ -10,7 +10,7 @@ from typing import Optional, Tuple
 from pathlib import Path
 from sqlalchemy.orm import Session
 
-from app.modelo import Attachment
+from app.models import Attachment
 
 # Directorio base para archivos
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))

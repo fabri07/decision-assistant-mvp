@@ -5,16 +5,19 @@ from app.core.config import get_settings
 from app.database import Base, engine
 from app.routers import auth, chat, decisions, catalog, economic, nlp_feedback
 from app.routers import upload, feedback, ml, webhooks
+import app.models  # noqa: F401 — registrar modelos
 
 settings = get_settings()
 
-Base.metadata.create_all(bind=engine)
+# En desarrollo sin Alembic, crear tablas automáticamente
+if not settings.is_production:
+    Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title=settings.app_name)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

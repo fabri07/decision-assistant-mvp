@@ -273,7 +273,7 @@ def get_training_data_from_db(db) -> List[Dict]:
     """
     Obtiene datos de autorizaciones con outcome medido.
     """
-    from app.modelo import Authorization, Decision
+    from app.models import Authorization, Decision
     
     auths = db.query(Authorization).filter(
         Authorization.outcome_measured == True,

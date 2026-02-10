@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Dict, Optional, Any
 from sqlalchemy.orm import Session
 
-from app.modelo import DecisionLog, Authorization
+from app.models import DecisionLog, Authorization
 
 
 def log_decision_shown(

@@ -229,7 +229,7 @@ def get_training_data_from_db(db) -> Tuple[List[str], List[str]]:
     Obtiene datos de entrenamiento desde la base de datos.
     Usa NLPPrediction con correcciones de usuarios.
     """
-    from app.modelo import NLPPrediction
+    from app.models import NLPPrediction
     
     # Predicciones confirmadas (no corregidas)
     confirmed = db.query(NLPPrediction).filter(

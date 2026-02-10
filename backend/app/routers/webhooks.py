@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from app.database import get_db
 from app.core.idempotency import compute_idempotency_key, check_idempotency, register_idempotency
 from app.core.structured_logging import check_rate_limit, AutomationLogger
-from app.modelo import AutomationEvent, TaskJob
+from app.models import AutomationEvent, TaskJob
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 

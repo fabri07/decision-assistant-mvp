@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Optional, Tuple
 from sqlalchemy.orm import Session
 
-from app.modelo import IdempotencyKey
+from app.models import IdempotencyKey
 
 
 def compute_idempotency_key(

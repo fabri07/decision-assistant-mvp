@@ -43,5 +43,11 @@ backend/app/services/ml/models/
 *.pkl
 *.joblib
 
+# Database
+*.db
+
 # Logs
 *.log
+
+# Alembic
+alembic/versions/__pycache__/

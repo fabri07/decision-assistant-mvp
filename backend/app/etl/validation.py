@@ -5,7 +5,7 @@ Valida datos antes de upsert, marca errores.
 from typing import Dict, Any, List, Optional
 from sqlalchemy.orm import Session
 
-from app.modelo import StagingData, Attachment
+from app.models import StagingData, Attachment
 from app.etl.ingestion import update_stage
 
 

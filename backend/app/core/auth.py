@@ -8,7 +8,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modelo import User
+from app.models import User
 from app.services.jwt_service import JWTService
 
 # Security scheme para Swagger UI

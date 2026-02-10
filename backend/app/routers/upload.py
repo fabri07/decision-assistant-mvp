@@ -11,7 +11,7 @@ from app.database import get_db
 from app.etl.ingestion import ingest_file
 from app.etl.pipeline import process_attachment, get_pipeline_status
 from app.etl.validation import get_validation_errors
-from app.modelo import Attachment, StagingData
+from app.models import Attachment, StagingData
 
 router = APIRouter(prefix="/upload", tags=["upload"])
 

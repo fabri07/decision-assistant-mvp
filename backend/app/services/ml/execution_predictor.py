@@ -265,7 +265,7 @@ def get_training_data_from_db(db) -> List[Dict]:
     """
     Obtiene datos de entrenamiento desde Authorization.
     """
-    from app.modelo import Authorization, Decision
+    from app.models import Authorization, Decision
     
     # Autorizaciones ejecutadas con opción elegida
     auths = db.query(Authorization).filter(

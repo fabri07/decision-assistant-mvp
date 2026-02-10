@@ -6,7 +6,7 @@ from app import crud, schemas
 from app.database import get_db
 from app.services.decision_engine import decision_engine
 from app.services.llm import build_agent_message
-from app.modelo import NLPPrediction
+from app.models import NLPPrediction
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 

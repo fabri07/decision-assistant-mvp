@@ -39,7 +39,7 @@ def get_execution_count(db: Session) -> int:
     """
     Obtiene el conteo total de ejecuciones para ML.
     """
-    from app.modelo import Authorization
+    from app.models import Authorization
     return db.query(Authorization).filter(
         Authorization.executed == True
     ).count()
@@ -49,7 +49,7 @@ def get_authorization_stats(db: Session) -> Dict:
     """
     Obtiene estadísticas para decidir capacidades ML.
     """
-    from app.modelo import Authorization, DecisionLog
+    from app.models import Authorization, DecisionLog
     
     total_auth = db.query(Authorization).count()
     executed_auth = db.query(Authorization).filter(

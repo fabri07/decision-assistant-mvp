@@ -6,7 +6,7 @@ from typing import Dict, Any, List
 from sqlalchemy.orm import Session
 
 from app.automations.base import AutomationProcessor
-from app.modelo import Product
+from app.models import Product
 
 
 class SupplierInvoiceProcessor(AutomationProcessor):

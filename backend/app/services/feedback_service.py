@@ -7,7 +7,7 @@ from typing import Optional, Dict, List
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
-from app.modelo import Authorization, Decision, DecisionLog
+from app.models import Authorization, Decision, DecisionLog
 
 
 def submit_feedback(

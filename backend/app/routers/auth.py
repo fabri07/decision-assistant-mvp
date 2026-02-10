@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modelo import User, VerificationCode, RefreshToken, AuthLog, Business
+from app.models import User, VerificationCode, RefreshToken, AuthLog, Business
 from app.services.password_service import PasswordService
 from app.services.jwt_service import JWTService
 from app.services.notification_service import get_sms_service, get_email_service

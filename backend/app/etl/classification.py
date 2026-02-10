@@ -7,7 +7,7 @@ from typing import Optional, Tuple, Dict
 from pathlib import Path
 from sqlalchemy.orm import Session
 
-from app.modelo import Attachment
+from app.models import Attachment
 from app.etl.ingestion import update_stage
 
 

@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -11,17 +11,119 @@ def generate_uuid() -> str:
     return str(uuid.uuid4())
 
 
+# =============================================================================
+# AUTENTICACIÓN
+# =============================================================================
+
 class User(Base):
     __tablename__ = "users"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
-    phone = Column(String(20), unique=True, nullable=False, index=True)
-    email = Column(String(255), nullable=True)
+
+    # Identificación
+    email = Column(String(255), unique=True, nullable=False, index=True)
+    email_verified = Column(Boolean, default=False)
+    phone = Column(String(20), unique=True, nullable=True, index=True)
+    phone_verified = Column(Boolean, default=False)
+
+    # Autenticación
+    password_hash = Column(String(255), nullable=False)
+
+    # Perfil
     name = Column(String(255), nullable=True)
+
+    # Seguridad
+    failed_login_attempts = Column(Integer, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    last_login = Column(DateTime, nullable=True)
+
+    # Metadata
     created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    deleted_at = Column(DateTime, nullable=True)  # Soft delete
 
     businesses = relationship("Business", back_populates="owner")
+    verification_codes = relationship("VerificationCode", back_populates="user")
+    refresh_tokens = relationship("RefreshToken", back_populates="user")
+    auth_logs = relationship("AuthLog", back_populates="user")
 
+
+class VerificationCode(Base):
+    """Códigos de verificación para email y teléfono."""
+    __tablename__ = "verification_codes"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    # Tipo de verificación
+    type = Column(String(20), nullable=False)  # 'email' o 'phone'
+
+    # Código
+    code = Column(String(10), nullable=False)
+
+    # Expiración
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False)
+
+    # Metadata
+    ip_address = Column(String(45), nullable=True)
+    user_agent = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User", back_populates="verification_codes")
+
+
+class RefreshToken(Base):
+    """Tokens de refresco para sesiones persistentes."""
+    __tablename__ = "refresh_tokens"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    # Token (hasheado)
+    token_hash = Column(String(255), unique=True, nullable=False)
+
+    # Expiración
+    expires_at = Column(DateTime, nullable=False)
+    revoked = Column(Boolean, default=False)
+
+    # Metadata
+    ip_address = Column(String(45), nullable=True)
+    user_agent = Column(Text, nullable=True)
+    device_info = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_used = Column(DateTime, nullable=True)
+
+    user = relationship("User", back_populates="refresh_tokens")
+
+
+class AuthLog(Base):
+    """Log de eventos de autenticación para auditoría."""
+    __tablename__ = "auth_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    # Evento
+    event_type = Column(String(50), nullable=False)  # 'login', 'logout', 'failed_login', etc
+    success = Column(Boolean, nullable=False)
+
+    # Contexto
+    ip_address = Column(String(45), nullable=True)
+    user_agent = Column(Text, nullable=True)
+
+    # Detalles
+    details = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User", back_populates="auth_logs")
+
+
+# =============================================================================
+# NEGOCIO
+# =============================================================================
 
 class Business(Base):
     __tablename__ = "businesses"
@@ -127,18 +229,37 @@ class Decision(Base):
 
 
 class Authorization(Base):
+    """Autorización de decisión con logging para ML training."""
     __tablename__ = "authorizations"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     decision_id = Column(String(36), ForeignKey("decisions.id"), nullable=False)
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
 
-    chosen_option = Column(String(20), nullable=False)
+    chosen_option = Column(String(20), nullable=False)  # 'option_1', 'option_2', 'none'
     confirmed = Column(Boolean, default=False)
     executed = Column(Boolean, default=False)
     executed_at = Column(DateTime, nullable=True)
     execution_log = Column(JSON, nullable=True)
     user_feedback = Column(Text, nullable=True)
+
+    # === Campos para ML Training ===
+    context_snapshot = Column(JSON, nullable=True)
+    data_quality_score = Column(Numeric(3, 2), nullable=True)
+    ml_scores = Column(JSON, nullable=True)
+
+    # Resultado observado (para feedback loop)
+    outcome_measured = Column(Boolean, default=False)
+    outcome_delta = Column(JSON, nullable=True)
+    outcome_measured_at = Column(DateTime, nullable=True)
+
+    # === Feedback del usuario (Good/Bad) ===
+    feedback_rating = Column(String(10), nullable=True)
+    feedback_comment = Column(Text, nullable=True)
+    feedback_at = Column(DateTime, nullable=True)
+
+    # Para reinforcement learning
+    reward_signal = Column(Numeric(4, 2), nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -190,6 +311,10 @@ class Integration(Base):
     business = relationship("Business", back_populates="integrations")
 
 
+# =============================================================================
+# MEMORIA DEL NEGOCIO
+# =============================================================================
+
 class BusinessMemoryDaily(Base):
     __tablename__ = "business_memory_daily"
 
@@ -211,3 +336,218 @@ class BusinessMemoryFact(Base):
     fact = Column(Text, nullable=False)
     source = Column(String(50), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+# =============================================================================
+# NLP & ML
+# =============================================================================
+
+class NLPPrediction(Base):
+    """Logging de predicciones NLP para entrenar el clasificador."""
+    __tablename__ = "nlp_predictions"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=True)
+
+    original_text = Column(Text, nullable=False)
+    normalized_text = Column(Text, nullable=True)
+
+    predicted_category = Column(String(30), nullable=True)
+    confidence_score = Column(Numeric(5, 4), nullable=True)
+    all_scores = Column(JSON, nullable=True)
+
+    extracted_money = Column(JSON, nullable=True)
+    extracted_daily = Column(Numeric(12, 2), nullable=True)
+
+    user_corrected = Column(Boolean, default=False)
+    corrected_category = Column(String(30), nullable=True)
+
+    method_used = Column(String(30), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    corrected_at = Column(DateTime, nullable=True)
+
+
+class DecisionLog(Base):
+    """Log detallado de cada decisión mostrada para auditoría y entrenamiento."""
+    __tablename__ = "decision_logs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+
+    user_message = Column(Text, nullable=True)
+
+    detected_intent = Column(String(50), nullable=True)
+    intent_confidence = Column(Numeric(5, 4), nullable=True)
+
+    candidates_count = Column(Integer, default=0)
+    candidates_codes = Column(JSON, nullable=True)
+
+    selected_decision_code = Column(String(50), nullable=True)
+    selected_reason = Column(String(100), nullable=True)
+
+    scoring_details = Column(JSON, nullable=True)
+
+    regulatory_blocked = Column(Boolean, default=False)
+    regulatory_reason = Column(String(100), nullable=True)
+    regulatory_derivation = Column(String(50), nullable=True)
+
+    ml_used = Column(Boolean, default=False)
+    ml_model_version = Column(String(50), nullable=True)
+
+    data_quality_score = Column(Numeric(3, 2), nullable=True)
+    context_snapshot = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+# =============================================================================
+# ETL PIPELINE
+# =============================================================================
+
+class Attachment(Base):
+    """Metadatos de archivos subidos por usuarios."""
+    __tablename__ = "attachments"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+
+    original_filename = Column(String(255), nullable=False)
+    storage_path = Column(String(500), nullable=False)
+    mime_type = Column(String(100), nullable=True)
+    file_size = Column(Integer, nullable=True)
+
+    doc_type = Column(String(50), nullable=True)
+    doc_type_confidence = Column(Numeric(3, 2), nullable=True)
+
+    status = Column(String(20), default="pending")
+    current_stage = Column(String(30), nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    quality_score = Column(Numeric(3, 2), nullable=True)
+
+    uploaded_at = Column(DateTime, default=datetime.utcnow)
+    processed_at = Column(DateTime, nullable=True)
+
+    business = relationship("Business")
+    staging_data = relationship("StagingData", back_populates="attachment")
+
+    __table_args__ = (
+        Index("ix_attachments_business_status", "business_id", "status"),
+    )
+
+
+class StagingData(Base):
+    """Datos extraídos de archivos antes de upsert a tablas core."""
+    __tablename__ = "staging_data"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    attachment_id = Column(String(36), ForeignKey("attachments.id"), nullable=False)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+
+    data_type = Column(String(30), nullable=False)
+
+    raw_data = Column(JSON, nullable=False)
+    normalized_data = Column(JSON, nullable=True)
+
+    validation_errors = Column(JSON, nullable=True)
+    is_valid = Column(Boolean, default=False)
+
+    status = Column(String(20), default="pending")
+
+    human_reviewed = Column(Boolean, default=False)
+    human_corrections = Column(JSON, nullable=True)
+    reviewed_by = Column(String(36), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+
+    target_table = Column(String(50), nullable=True)
+    target_id = Column(String(36), nullable=True)
+    upserted_at = Column(DateTime, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    attachment = relationship("Attachment", back_populates="staging_data")
+
+    __table_args__ = (
+        Index("ix_staging_business_status", "business_id", "status"),
+    )
+
+
+# =============================================================================
+# AUTOMATION INFRASTRUCTURE
+# =============================================================================
+
+class IdempotencyKey(Base):
+    """Previene reprocesamiento de eventos/archivos duplicados."""
+    __tablename__ = "idempotency_keys"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    key = Column(String(64), unique=True, nullable=False, index=True)
+    source = Column(String(30), nullable=False)
+    task_id = Column(String(100), nullable=True)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    metadata = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AutomationEvent(Base):
+    """Log de eventos recibidos de n8n y otras fuentes."""
+    __tablename__ = "automation_events"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    integration_id = Column(String(36), ForeignKey("integrations.id"), nullable=True)
+
+    event_type = Column(String(50), nullable=False)
+    source = Column(String(30), nullable=False)
+    source_event_id = Column(String(100), nullable=True)
+
+    payload = Column(JSON, nullable=True)
+    idempotency_key = Column(String(64), nullable=True)
+
+    status = Column(String(20), default="received")
+    task_id = Column(String(100), nullable=True)
+    result = Column(JSON, nullable=True)
+    error = Column(Text, nullable=True)
+
+    decisions_generated = Column(JSON, nullable=True)
+
+    received_at = Column(DateTime, default=datetime.utcnow)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    duration_ms = Column(Integer, nullable=True)
+
+    __table_args__ = (
+        Index("ix_events_business_status", "business_id", "status"),
+        Index("ix_events_source", "source", "event_type"),
+    )
+
+
+class TaskJob(Base):
+    """Tracking de tareas Celery."""
+    __tablename__ = "task_jobs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    celery_task_id = Column(String(100), unique=True, nullable=False, index=True)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+
+    task_name = Column(String(100), nullable=False)
+    queue = Column(String(30), nullable=True)
+
+    args = Column(JSON, nullable=True)
+    result = Column(JSON, nullable=True)
+    error = Column(Text, nullable=True)
+
+    status = Column(String(20), default="pending")
+    retries = Column(Integer, default=0)
+    max_retries = Column(Integer, default=3)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    duration_ms = Column(Integer, nullable=True)
+
+    __table_args__ = (
+        Index("ix_jobs_business_status", "business_id", "status"),
+    )
