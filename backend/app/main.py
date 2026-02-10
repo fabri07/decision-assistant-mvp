@@ -4,12 +4,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.database import Base, engine
 from app.routers import auth, chat, decisions, catalog, economic, nlp_feedback
-from app.routers import upload, feedback, ml, webhooks
-import app.models  # noqa: F401 — registrar modelos
+from app.routers import upload, feedback, ml, webhooks, periodic, conversations
+import app.models  # noqa: F401 - register models
 
 settings = get_settings()
 
-# En desarrollo sin Alembic, crear tablas automáticamente
+# En desarrollo sin Alembic, crear tablas automaticamente
 if not settings.is_production:
     Base.metadata.create_all(bind=engine)
 
@@ -36,6 +36,8 @@ app.include_router(upload.router)
 app.include_router(feedback.router)
 app.include_router(ml.router)
 app.include_router(webhooks.router)
+app.include_router(periodic.router)
+app.include_router(conversations.router)
 
 
 @app.get("/")

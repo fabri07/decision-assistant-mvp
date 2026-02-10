@@ -150,6 +150,7 @@ class Business(Base):
 
     owner = relationship("User", back_populates="businesses")
     messages = relationship("Message", back_populates="business")
+    conversations = relationship("Conversation", back_populates="business")
     decisions = relationship("Decision", back_populates="business")
     weekly_metrics = relationship("WeeklyMetric", back_populates="business")
     products = relationship("Product", back_populates="business")
@@ -222,6 +223,9 @@ class Decision(Base):
     blocked_by = Column(String(36), nullable=True)
     blocks_lower_until = Column(DateTime, nullable=True)
 
+    decision_version = Column(Integer, default=1)
+    source = Column(String(20), nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)
 
     business = relationship("Business", back_populates="decisions")
@@ -238,8 +242,11 @@ class Authorization(Base):
 
     chosen_option = Column(String(20), nullable=False)  # 'option_1', 'option_2', 'none'
     confirmed = Column(Boolean, default=False)
+    confirmed_at = Column(DateTime, nullable=True)
     executed = Column(Boolean, default=False)
     executed_at = Column(DateTime, nullable=True)
+    execution_status = Column(String(20), default="planned")
+    failure_reason = Column(Text, nullable=True)
     execution_log = Column(JSON, nullable=True)
     user_feedback = Column(Text, nullable=True)
 
@@ -281,11 +288,27 @@ class Procedure(Base):
     business = relationship("Business", back_populates="procedures")
 
 
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    title = Column(String(255), nullable=True)
+    type = Column(String(20), default="general")
+    meta = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+    business = relationship("Business", back_populates="conversations")
+    messages = relationship("Message", back_populates="conversation")
+
+
 class Message(Base):
     __tablename__ = "messages"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    conversation_id = Column(String(36), ForeignKey("conversations.id"), nullable=True)
     channel = Column(String(20), nullable=False)
     role = Column(String(10), nullable=False)
     content = Column(Text, nullable=False)
@@ -293,6 +316,7 @@ class Message(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     business = relationship("Business", back_populates="messages")
+    conversation = relationship("Conversation", back_populates="messages")
 
 
 class Integration(Base):
@@ -551,3 +575,48 @@ class TaskJob(Base):
     __table_args__ = (
         Index("ix_jobs_business_status", "business_id", "status"),
     )
+
+# =============================================================================
+# PERIODIC ANALYSIS & REMINDERS
+# =============================================================================
+
+class Reminder(Base):
+    __tablename__ = "reminders"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+
+    reminder_type = Column(String(20), nullable=False)
+    status = Column(String(20), default="pending")
+    due_date = Column(Date, nullable=False)
+    message = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    dismissed_at = Column(DateTime, nullable=True)
+    acted_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_reminders_business_status", "business_id", "status"),
+    )
+
+
+class PeriodicAnalysis(Base):
+    __tablename__ = "periodic_analyses"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+
+    analysis_type = Column(String(20), nullable=False)
+    period_start = Column(Date, nullable=False)
+    period_end = Column(Date, nullable=False)
+
+    summary = Column(JSON, nullable=True)
+    decisions = Column(JSON, nullable=True)
+    trends = Column(JSON, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_periodic_business_type", "business_id", "analysis_type"),
+    )
+

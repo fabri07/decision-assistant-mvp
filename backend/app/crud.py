@@ -1,9 +1,22 @@
 from datetime import date
 from typing import Any, Dict, Optional
 
-
 from sqlalchemy.orm import Session
 
+from app.models import (
+    User,
+    Business,
+    WeeklyMetric,
+    Product,
+    Decision,
+    Authorization,
+    Message,
+    Conversation,
+    Procedure,
+    Integration,
+)
+
+# Alias for backward compatibility - functions below still use models.X
 import app.models as models
 
 
@@ -30,8 +43,8 @@ def get_active_products(db: Session, business_id: str, limit: int = 5) -> list[m
     )
 
 
-def create_user(db: Session, phone: str, email: Optional[str], name: Optional[str]) -> models.User:
-    user = models.User(phone=phone, email=email, name=name)
+def create_user(db: Session, phone: str, email: Optional[str], name: Optional[str], password_hash: Optional[str] = None) -> models.User:
+    user = models.User(phone=phone, email=email, name=name, password_hash=password_hash)
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -93,10 +106,12 @@ def create_message(
     channel: str,
     role: str,
     content: str,
+    conversation_id: Optional[str] = None,
     meta: Optional[Dict[str, Any]] = None,
 ) -> models.Message:
     message = models.Message(
         business_id=business_id,
+        conversation_id=conversation_id,
         channel=channel,
         role=role,
         content=content,
@@ -166,3 +181,51 @@ def authorize_decision(
     db.commit()
     db.refresh(authorization)
     return authorization
+
+
+def create_conversation(
+    db: Session,
+    business_id: str,
+    title: Optional[str] = None,
+    type: str = "general",
+    meta: Optional[Dict[str, Any]] = None,
+) -> models.Conversation:
+    conversation = models.Conversation(
+        business_id=business_id,
+        title=title,
+        type=type,
+        meta=meta
+    )
+    db.add(conversation)
+    db.commit()
+    db.refresh(conversation)
+    return conversation
+
+
+def get_conversations(
+    db: Session,
+    business_id: str,
+    skip: int = 0,
+    limit: int = 100
+) -> list[models.Conversation]:
+    return (
+        db.query(models.Conversation)
+        .filter(models.Conversation.business_id == business_id)
+        .order_by(models.Conversation.updated_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+
+def get_conversation(db: Session, conversation_id: str) -> Optional[models.Conversation]:
+    return db.query(models.Conversation).filter(models.Conversation.id == conversation_id).first()
+
+
+def get_conversation_messages(db: Session, conversation_id: str) -> list[models.Message]:
+    return (
+        db.query(models.Message)
+        .filter(models.Message.conversation_id == conversation_id)
+        .order_by(models.Message.created_at.asc())
+        .all()
+    )

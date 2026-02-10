@@ -92,7 +92,14 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
             for product in products
         ]
 
-    crud.create_message(db, payload.business_id, payload.channel, "user", payload.message)
+    crud.create_message(
+        db, 
+        payload.business_id, 
+        payload.channel, 
+        "user", 
+        payload.message,
+        conversation_id=payload.conversation_id
+    )
 
     # Extraer datos y clasificar usando NLP
     extracted = {}
@@ -153,7 +160,14 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
             decision_payload.get("blocks_lower_until"),
         )
 
-    crud.create_message(db, payload.business_id, payload.channel, "assistant", agent_message)
+    crud.create_message(
+        db, 
+        payload.business_id, 
+        payload.channel, 
+        "assistant", 
+        agent_message,
+        conversation_id=payload.conversation_id
+    )
 
     # Construir respuesta
     response = schemas.ChatResponse(
@@ -161,6 +175,7 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         decision=decision,
         missing_data=decision_payload.get("missing_data", False),
         missing_fields=decision_payload.get("missing_fields"),
+        conversation_id=payload.conversation_id
     )
     
     # Agregar info de confirmación si la confianza es baja

@@ -159,8 +159,25 @@ class ProcedureOut(ProcedureCreate):
     updated_at: datetime
 
 
+
+class ConversationCreate(BaseModel):
+    business_id: str
+    title: Optional[str] = None
+    type: str = "general"
+    meta: Optional[Dict[str, Any]] = None
+
+
+class ConversationOut(ConversationCreate):
+    model_config = ConfigDict(from_attributes=True)
+    
+    id: str
+    created_at: datetime
+    updated_at: datetime
+
+
 class MessageCreate(BaseModel):
     business_id: str
+    conversation_id: Optional[str] = None
     channel: str
     role: str
     content: str
@@ -194,9 +211,9 @@ class IntegrationOut(IntegrationCreate):
 class ChatRequest(BaseModel):
     user_id: str
     business_id: str
+    conversation_id: Optional[str] = None
     message: str
     channel: str = "web"
-    context: Optional[Dict[str, Any]] = None
 
 
 class ChatResponse(BaseModel):
@@ -204,8 +221,9 @@ class ChatResponse(BaseModel):
     decision: Optional[DecisionOut] = None
     missing_data: bool = False
     missing_fields: Optional[list] = None
+    conversation_id: Optional[str] = None
     
-    # Campos para confirmación cuando confianza NLP es baja
+    # Campo para confirmación cuando confianza NLP es baja
     needs_category_confirmation: Optional[bool] = None
     prediction_id: Optional[str] = None
     suggested_category: Optional[str] = None

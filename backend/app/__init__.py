@@ -1,1 +1,5 @@
-from . import models, schemas, crud
+# Avoid eager re-exports that trigger circular imports.
+# Each module imports what it needs directly:
+#   from app.models import User, Business, ...
+#   from app.models import Decision, ...
+#   from app import crud, schemas  (still works - Python resolves lazily)
