@@ -1,0 +1,174 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+from typing import Optional, List
+
+from app import crud, schemas
+from app.database import get_db
+from app.services.decision_engine import decision_engine
+from app.services.llm import build_agent_message
+from app.modelo import NLPPrediction
+
+router = APIRouter(prefix="/chat", tags=["chat"])
+
+# Umbral de confianza para pedir confirmación al usuario
+CONFIDENCE_THRESHOLD = 0.5
+
+
+def log_nlp_prediction(
+    db: Session,
+    business_id: str,
+    original_text: str,
+    extracted: dict,
+    intent_result: dict,
+    method: str
+) -> Optional[str]:
+    """
+    Guarda la predicción NLP para entrenamiento futuro.
+    Retorna el prediction_id.
+    """
+    try:
+        prediction = NLPPrediction(
+            business_id=business_id,
+            original_text=original_text,
+            normalized_text=extracted.get("normalized_text"),
+            predicted_category=intent_result.get("category") if intent_result else None,
+            confidence_score=intent_result.get("confidence") if intent_result else None,
+            all_scores=intent_result.get("all_scores") if intent_result else None,
+            extracted_money=extracted.get("money"),
+            extracted_daily=extracted.get("daily_amount"),
+            method_used=method,
+        )
+        db.add(prediction)
+        db.commit()
+        db.refresh(prediction)
+        return prediction.id
+    except Exception:
+        return None
+
+
+def get_top_categories(all_scores: dict, limit: int = 4) -> List[dict]:
+    """Obtiene las top categorías ordenadas por score."""
+    if not all_scores:
+        return []
+    sorted_cats = sorted(all_scores.items(), key=lambda x: x[1], reverse=True)
+    return [{"category": cat, "score": round(score, 3)} for cat, score in sorted_cats[:limit]]
+
+
+@router.post("", response_model=schemas.ChatResponse)
+def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
+    business = crud.get_business(db, payload.business_id)
+    weekly_metric = crud.get_latest_weekly_metric(db, payload.business_id)
+    products = crud.get_active_products(db, payload.business_id)
+
+    context = {}
+    if business:
+        context = {
+            "cash_now": float(business.cash_now) if business.cash_now is not None else None,
+            "sales_daily_avg": float(business.sales_daily_avg) if business.sales_daily_avg is not None else None,
+            "rent_month": float(business.rent_month) if business.rent_month is not None else None,
+            "utilities_month": float(business.utilities_month) if business.utilities_month is not None else None,
+            "owner_withdrawals_month": float(business.owner_withdrawals_month)
+            if business.owner_withdrawals_month is not None
+            else None,
+            "pain_point": business.pain_point,
+            "archetype": business.archetype,
+        }
+
+    if weekly_metric and context.get("sales_daily_avg") is None and weekly_metric.sales_total is not None:
+        context["sales_daily_avg"] = float(weekly_metric.sales_total) / 7
+        context["weekly_sales_total"] = float(weekly_metric.sales_total)
+        context["weekly_purchases_total"] = float(weekly_metric.purchases_total) if weekly_metric.purchases_total else None
+        context["weekly_expenses_total"] = float(weekly_metric.expenses_total) if weekly_metric.expenses_total else None
+
+    if products:
+        context["top_products"] = [
+            {
+                "name": product.name,
+                "stock_now": product.stock_now,
+                "stock_min": product.stock_min,
+                "unit_price": float(product.unit_price) if product.unit_price is not None else None,
+                "last_sale": product.last_sale.isoformat() if product.last_sale else None,
+            }
+            for product in products
+        ]
+
+    crud.create_message(db, payload.business_id, payload.channel, "user", payload.message)
+
+    # Extraer datos y clasificar usando NLP
+    extracted = {}
+    intent_result = None
+    prediction_id = None
+    needs_confirmation = False
+    
+    try:
+        from app.services.nlp_processor import extract_entities, classify_intent
+        extracted = extract_entities(payload.message)
+        intent_result = classify_intent(payload.message)
+        
+        # Determinar método usado
+        method = "nlp_similarity"  # default
+        
+        # Auto-completar contexto con datos extraídos del mensaje
+        if extracted.get("money"):
+            if context.get("cash_now") is None:
+                context["cash_now"] = extracted["money"][0]
+            elif len(extracted["money"]) > 1 and context.get("sales_daily_avg") is None:
+                context["sales_daily_avg"] = extracted["money"][1]
+        
+        if extracted.get("daily_amount") and context.get("sales_daily_avg") is None:
+            context["sales_daily_avg"] = extracted["daily_amount"]
+        
+        # Logging de predicción para entrenamiento futuro
+        prediction_id = log_nlp_prediction(
+            db, payload.business_id, payload.message, extracted, intent_result, method
+        )
+        
+        # Verificar si necesitamos confirmación del usuario
+        if intent_result and intent_result.get("confidence", 0) < CONFIDENCE_THRESHOLD:
+            needs_confirmation = True
+    except Exception:
+        pass
+
+    decision_payload = decision_engine(context, payload.message)
+    agent_message = build_agent_message(decision_payload)
+
+    decision = None
+    if not decision_payload.get("missing_data"):
+        decision = crud.create_decision(
+            db,
+            payload.business_id,
+            decision_payload["week_start"],
+            decision_payload["decision_code"],
+            decision_payload["decision_type"],
+            decision_payload["priority_level"],
+            decision_payload["impact_level"],
+            decision_payload["rule"],
+            decision_payload["diagnosis"],
+            decision_payload["risk_if_no_action"],
+            decision_payload["expected_benefit"],
+            decision_payload["option_1"],
+            decision_payload["option_2"],
+            decision_payload["do_not_do"],
+            decision_payload.get("blocked_by"),
+            decision_payload.get("blocks_lower_until"),
+        )
+
+    crud.create_message(db, payload.business_id, payload.channel, "assistant", agent_message)
+
+    # Construir respuesta
+    response = schemas.ChatResponse(
+        agent_message=agent_message,
+        decision=decision,
+        missing_data=decision_payload.get("missing_data", False),
+        missing_fields=decision_payload.get("missing_fields"),
+    )
+    
+    # Agregar info de confirmación si la confianza es baja
+    if needs_confirmation and intent_result:
+        response.needs_category_confirmation = True
+        response.prediction_id = prediction_id
+        response.suggested_category = intent_result.get("category")
+        response.category_confidence = intent_result.get("confidence")
+        response.top_categories = get_top_categories(intent_result.get("all_scores"))
+
+    return response

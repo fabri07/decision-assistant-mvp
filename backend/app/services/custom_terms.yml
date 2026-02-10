@@ -1,0 +1,182 @@
+# Términos personalizados para español argentino
+# Editar sin necesidad de deploy - hot-reload disponible
+# 
+# CUIDADO con colisiones:
+# - "palo" = millón de pesos (no confundir con "palo de escoba")
+# - "verde" = dólar (no confundir con color)
+# Usar el campo "context_hints" para desambiguar
+
+version: "1.0"
+last_updated: "2026-02-08"
+
+# =============================================================================
+# DINERO
+# =============================================================================
+dinero:
+  # Sinónimos de dinero
+  - term: "guita"
+    replacement: "dinero"
+    
+  - term: "mango"
+    replacement: "peso"
+    
+  - term: "mangos"
+    replacement: "pesos"
+    
+  # Multiplicadores monetarios
+  - term: "luca"
+    multiplier: 1000
+    context_hints: ["tengo", "me quedan", "necesito", "faltan"]
+    
+  - term: "lucas"
+    multiplier: 1000
+    context_hints: ["tengo", "me quedan", "necesito", "faltan"]
+    
+  - term: "palo"
+    multiplier: 1000000
+    context_hints: ["vale", "cuesta", "gano", "facturó"]
+    # Evitar: "palo de escoba", "a los palos"
+    negative_hints: ["de escoba", "a los", "palos secos"]
+    
+  - term: "palos"
+    multiplier: 1000000
+    context_hints: ["valen", "cuestan", "ganó"]
+    negative_hints: ["de escoba", "secos"]
+    
+  - term: "verde"
+    replacement: "dólar"
+    context_hints: ["comprar", "vender", "cotiza", "cambio"]
+    negative_hints: ["color", "verdura", "manzana"]
+    
+  - term: "verdes"
+    replacement: "dólares"
+    context_hints: ["comprar", "vender", "cotizan"]
+
+# =============================================================================
+# TRABAJO/NEGOCIO
+# =============================================================================
+trabajo:
+  - term: "laburo"
+    replacement: "trabajo"
+    
+  - term: "laburar"
+    replacement: "trabajar"
+    
+  - term: "labura"
+    replacement: "trabaja"
+    
+  - term: "laburando"
+    replacement: "trabajando"
+    
+  - term: "curro"
+    replacement: "trabajo informal"
+    
+  - term: "currar"
+    replacement: "trabajar"
+
+# =============================================================================
+# SITUACIONES
+# =============================================================================
+situaciones:
+  - term: "quilombo"
+    replacement: "problema"
+    
+  - term: "bardo"
+    replacement: "problema"
+    
+  - term: "pálida"
+    replacement: "mala situación"
+    
+  - term: "garrón"
+    replacement: "problema"
+    
+  - term: "jodido"
+    replacement: "difícil"
+    
+  - term: "al toque"
+    replacement: "inmediatamente"
+    
+  - term: "de una"
+    replacement: "de acuerdo"
+    
+  - term: "piola"
+    replacement: "bueno"
+    
+  - term: "copado"
+    replacement: "excelente"
+    
+  - term: "groso"
+    replacement: "excelente"
+    
+  - term: "morfi"
+    replacement: "comida"
+    
+  - term: "morfar"
+    replacement: "comer"
+
+# =============================================================================
+# ABREVIACIONES (mensajes de texto/chat)
+# =============================================================================
+abreviaciones:
+  - term: "xq"
+    replacement: "porque"
+    
+  - term: "x"
+    replacement: "por"
+    word_boundary: false  # Solo como palabra completa
+    
+  - term: "q"
+    replacement: "que"
+    word_boundary: true
+    
+  - term: "tmb"
+    replacement: "también"
+    
+  - term: "tb"
+    replacement: "también"
+    
+  - term: "dsp"
+    replacement: "después"
+    
+  - term: "msj"
+    replacement: "mensaje"
+    
+  - term: "cel"
+    replacement: "celular"
+    
+  - term: "info"
+    replacement: "información"
+    
+  - term: "depto"
+    replacement: "departamento"
+    
+  - term: "dpto"
+    replacement: "departamento"
+
+# =============================================================================
+# TÉRMINOS DE NEGOCIO ARGENTINO
+# =============================================================================
+negocio:
+  - term: "kiosco"
+    replacement: "kiosco"  # mantener para detectar arquetipo
+    category_hint: "operacion"
+    
+  - term: "almacén"
+    replacement: "almacén"
+    category_hint: "operacion"
+    
+  - term: "ferretería"
+    replacement: "ferretería"
+    category_hint: "operacion"
+    
+  - term: "verdulería"
+    replacement: "verdulería"
+    category_hint: "operacion"
+    
+  - term: "fiado"
+    replacement: "crédito informal"
+    category_hint: "caja"
+    
+  - term: "me quedó debiendo"
+    replacement: "tiene deuda"
+    category_hint: "caja"
