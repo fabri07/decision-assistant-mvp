@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # project
 helper
 # MVP Asistente Operativo de Decisiones
@@ -39,3 +40,6 @@ Variables opcionales:
 - El registro usa teléfono como identificador principal.
 - El motor de decisión aplica reglas simples, sin IA.
 - El chat guarda mensajes y decisiones en la base local.
+=======
+# decision-assistant-mvp
+>>>>>>> 8ab3e8821626c971500fb9d362a88ce95767cb17
