@@ -511,7 +511,7 @@ class IdempotencyKey(Base):
     source = Column(String(30), nullable=False)
     task_id = Column(String(100), nullable=True)
     business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
-    metadata = Column(JSON, nullable=True)
+    meta_data = Column("metadata", JSON, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

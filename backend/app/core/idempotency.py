@@ -75,7 +75,7 @@ def register_idempotency(
         source=source,
         task_id=task_id,
         business_id=business_id,
-        metadata=metadata,
+        meta_data=metadata,
     )
     db.add(entry)
     db.commit()
