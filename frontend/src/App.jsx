@@ -5,6 +5,7 @@ import Registro from "./pages/Registro.jsx";
 import Verificacion from "./pages/Verificacion.jsx";
 import LoginSecure from "./pages/LoginSecure.jsx";
 import Chat from "./pages/Chat.jsx";
+import Integraciones from "./pages/Integraciones.jsx";
 import { getStoredUser, logout as apiLogout } from "./api/client";
 
 const STEPS = {
@@ -12,7 +13,8 @@ const STEPS = {
   login: "login",
   registro: "registro",
   verificacion: "verificacion",
-  chat: "chat"
+  chat: "chat",
+  integraciones: "integraciones"
 };
 
 function AppContent() {
@@ -22,6 +24,8 @@ function AppContent() {
   // Para verificación
   const [pendingUserId, setPendingUserId] = useState(null);
   const [pendingEmail, setPendingEmail] = useState(null);
+  const [requiereEmail, setRequiereEmail] = useState(true);
+  const [requierePhone, setRequierePhone] = useState(true);
 
   // Initialize theme and check auth on mount
   useEffect(() => {
@@ -48,9 +52,11 @@ function AppContent() {
 
   const handleGoToLogin = () => setStep(STEPS.login);
 
-  const handleRegistroExitoso = (userId, email) => {
+  const handleRegistroExitoso = (userId, email, requiereVerificacionEmail, requiereVerificacionPhone) => {
     setPendingUserId(userId);
     setPendingEmail(email);
+    setRequiereEmail(requiereVerificacionEmail);
+    setRequierePhone(requiereVerificacionPhone);
     setStep(STEPS.verificacion);
   };
 
@@ -93,6 +99,8 @@ function AppContent() {
         <Verificacion
           userId={pendingUserId}
           email={pendingEmail}
+          requiereEmail={requiereEmail}
+          requierePhone={requierePhone}
           onVerificacionCompleta={handleVerificacionCompleta}
           onBackToRegistro={() => setStep(STEPS.registro)}
         />
@@ -103,6 +111,15 @@ function AppContent() {
           userId={user.id}
           businessId={user.business_id}
           onBack={handleLogout}
+          onOpenIntegraciones={() => setStep(STEPS.integraciones)}
+        />
+      )}
+
+      {step === STEPS.integraciones && user && (
+        <Integraciones
+          businessId={user.business_id}
+          userId={user.id}
+          onBack={() => setStep(STEPS.chat)}
         />
       )}
     </div>

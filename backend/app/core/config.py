@@ -40,6 +40,21 @@ try:
         lockout_minutes: int = 30
         verification_code_expire_minutes: int = 10
 
+        # Credential Vault
+        credential_encryption_key: Optional[str] = None
+
+        # Google OAuth
+        google_client_id: Optional[str] = None
+        google_client_secret: Optional[str] = None
+        google_redirect_uri: str = "http://localhost:8000/integrations/google/callback"
+
+        # Claude by Excel (API/MCP)
+        claude_excel_api_url: Optional[str] = None
+        claude_excel_api_key: Optional[str] = None
+
+        # OpenAI Whisper (Speech-to-Text)
+        openai_api_key: Optional[str] = None
+
         @property
         def cors_origins_list(self) -> List[str]:
             return [origin.strip() for origin in self.cors_origins.split(",")]
@@ -70,6 +85,13 @@ except ImportError:
         max_login_attempts: int = 5
         lockout_minutes: int = 30
         verification_code_expire_minutes: int = 10
+        credential_encryption_key: Optional[str] = None
+        google_client_id: Optional[str] = None
+        google_client_secret: Optional[str] = None
+        google_redirect_uri: str = "http://localhost:8000/integrations/google/callback"
+        claude_excel_api_url: Optional[str] = None
+        claude_excel_api_key: Optional[str] = None
+        openai_api_key: Optional[str] = None
 
         @property
         def cors_origins_list(self) -> List[str]:

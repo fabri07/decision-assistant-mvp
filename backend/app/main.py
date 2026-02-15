@@ -4,7 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.database import Base, engine
 from app.routers import auth, chat, decisions, catalog, economic, nlp_feedback
-from app.routers import upload, feedback, ml, webhooks, periodic, conversations
+from app.routers import upload, feedback, ml, webhooks, periodic, conversations, integrations
+from app.routers import reports, expiry
 import app.models  # noqa: F401 - register models
 
 settings = get_settings()
@@ -38,6 +39,9 @@ app.include_router(ml.router)
 app.include_router(webhooks.router)
 app.include_router(periodic.router)
 app.include_router(conversations.router)
+app.include_router(integrations.router)
+app.include_router(reports.router)
+app.include_router(expiry.router)
 
 
 @app.get("/")

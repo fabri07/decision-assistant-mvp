@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, Index
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -600,6 +600,58 @@ class Reminder(Base):
     )
 
 
+# =============================================================================
+# CREDENCIALES Y PERFILES EXTERNOS
+# =============================================================================
+
+class ServiceCredential(Base):
+    """Credenciales encriptadas para servicios externos."""
+    __tablename__ = "service_credentials"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    integration_id = Column(String(36), ForeignKey("integrations.id"), nullable=False)
+
+    credential_type = Column(String(30), nullable=False)  # 'oauth_token', 'api_key', 'password'
+    encrypted_data = Column(Text, nullable=False)          # Fernet encrypted JSON
+    expires_at = Column(DateTime, nullable=True)
+    last_used = Column(DateTime, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    integration = relationship("Integration")
+
+    __table_args__ = (
+        Index("ix_creds_business_integration", "business_id", "integration_id"),
+    )
+
+
+class WebProfile(Base):
+    """Perfiles de login para sitios web genéricos."""
+    __tablename__ = "web_profiles"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+
+    site_name = Column(String(100), nullable=False)    # "MercadoLibre", "Rappi Panel"
+    site_url = Column(String(500), nullable=False)     # URL de login
+    credential_id = Column(String(36), ForeignKey("service_credentials.id"), nullable=True)
+    login_method = Column(String(30), default="form")  # 'form', 'oauth', 'api_key'
+    selectors = Column(JSON, nullable=True)            # CSS selectors para campos login
+    notes = Column(Text, nullable=True)
+
+    active = Column(Boolean, default=True)
+    last_login_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    credential = relationship("ServiceCredential")
+
+    __table_args__ = (
+        Index("ix_webprofiles_business", "business_id"),
+    )
+
+
 class PeriodicAnalysis(Base):
     __tablename__ = "periodic_analyses"
 
@@ -618,5 +670,46 @@ class PeriodicAnalysis(Base):
 
     __table_args__ = (
         Index("ix_periodic_business_type", "business_id", "analysis_type"),
+    )
+
+
+# =============================================================================
+# NUEVAS AUTOMATIZACIONES
+# =============================================================================
+
+class ProductExpiry(Base):
+    """Productos perecederos con fecha de vencimiento."""
+    __tablename__ = "product_expiries"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    product_name = Column(String(255), nullable=False)
+    batch_id = Column(String(100), nullable=True)
+    expiry_date = Column(Date, nullable=False)
+    quantity = Column(Integer, default=1)
+    category = Column(String(50), nullable=True)  # lacteos, carnes, bebidas, etc
+    alerted = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_expiry_business_date", "business_id", "expiry_date"),
+    )
+
+
+class CompetitorPrice(Base):
+    """Precios de competidores para análisis comparativo."""
+    __tablename__ = "competitor_prices"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    business_id = Column(String(36), ForeignKey("businesses.id"), nullable=False)
+    competitor_name = Column(String(255), nullable=False)
+    product_name = Column(String(255), nullable=False)
+    price = Column(Float, nullable=False)
+    our_price = Column(Float, nullable=True)
+    source = Column(String(100), nullable=True)  # "manual", "scraper", "n8n"
+    captured_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_competitor_business_name", "business_id", "competitor_name"),
     )
 

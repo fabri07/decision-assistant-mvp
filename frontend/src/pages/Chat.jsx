@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api/client.js";
-import CategoryButtons from "../components/CategoryButtons";
 import ThemeToggle from "../components/ThemeToggle";
 import FileUploadButton from "../components/FileUploadButton";
 import EconomicWidget from "../components/EconomicWidget";
 import PeriodicAnalysisPanel from "../components/PeriodicAnalysisPanel";
-import ConversationSearchModal from "../components/ConversationSearchModal";
+import LeftSidebar from "../components/LeftSidebar";
+import RightSidebar from "../components/RightSidebar";
 
-export default function Chat({ userId, businessId, onBack }) {
+export default function Chat({ userId, businessId, onBack, onOpenIntegraciones }) {
   const [messages, setMessages] = useState([
     {
       sender: "agent",
-      content: "Hola, contame qué situación querés resolver hoy. También podés usar los botones de abajo para ir directo a un tema."
+      content: "Hola, ¿te ayudo con tus tareas? Podés usar las categorías del panel derecho o escribir directamente tu consulta."
     }
   ]);
   const [input, setInput] = useState("");
@@ -22,7 +22,23 @@ export default function Chat({ userId, businessId, onBack }) {
 
   // Conversation state
   const [currentConversation, setCurrentConversation] = useState(null);
-  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Sidebar state
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
+  const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(false);
+
+  // Resizable sidebar widths
+  const [leftWidth, setLeftWidth] = useState(() => {
+    const saved = localStorage.getItem('leftSidebarWidth');
+    return saved ? parseInt(saved, 10) : 280;
+  });
+  const [rightWidth, setRightWidth] = useState(() => {
+    const saved = localStorage.getItem('rightSidebarWidth');
+    return saved ? parseInt(saved, 10) : 320;
+  });
+  const resizingRef = useRef(null); // 'left' | 'right' | null
+  const leftWidthRef = useRef(leftWidth);
+  const rightWidthRef = useRef(rightWidth);
 
   // Periodic analysis state
   const [analysisPanel, setAnalysisPanel] = useState(null); // { type, data }
@@ -39,6 +55,80 @@ export default function Chat({ userId, businessId, onBack }) {
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
+
+  // Initialize and persist sidebar state
+  useEffect(() => {
+    const leftCollapsed = localStorage.getItem('leftSidebarCollapsed') === 'true';
+    const rightCollapsed = localStorage.getItem('rightSidebarCollapsed') === 'true';
+
+    // En mobile, iniciar colapsado
+    if (window.innerWidth < 1024) {
+      setLeftSidebarCollapsed(true);
+      setRightSidebarCollapsed(true);
+    } else {
+      setLeftSidebarCollapsed(leftCollapsed);
+      setRightSidebarCollapsed(rightCollapsed);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (window.innerWidth >= 1024) {
+      localStorage.setItem('leftSidebarCollapsed', leftSidebarCollapsed);
+      localStorage.setItem('rightSidebarCollapsed', rightSidebarCollapsed);
+    }
+  }, [leftSidebarCollapsed, rightSidebarCollapsed]);
+
+  useEffect(() => {
+    leftWidthRef.current = leftWidth;
+  }, [leftWidth]);
+
+  useEffect(() => {
+    rightWidthRef.current = rightWidth;
+  }, [rightWidth]);
+
+  // Resize handlers for sidebars
+  const handleResizeStart = useCallback((side) => (e) => {
+    e.preventDefault();
+    resizingRef.current = side;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const startX = e.clientX;
+    const startWidth = side === 'left' ? leftWidthRef.current : rightWidthRef.current;
+
+    const handleMouseMove = (moveEvent) => {
+      const delta = moveEvent.clientX - startX;
+      const newWidth = side === 'left'
+        ? Math.max(200, Math.min(450, startWidth + delta))
+        : Math.max(220, Math.min(450, startWidth - delta));
+
+      if (side === 'left') {
+        leftWidthRef.current = newWidth;
+        setLeftWidth(newWidth);
+      } else {
+        rightWidthRef.current = newWidth;
+        setRightWidth(newWidth);
+      }
+    };
+
+    const handleMouseUp = () => {
+      resizingRef.current = null;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+
+      // Persist
+      if (side === 'left') {
+        localStorage.setItem('leftSidebarWidth', leftWidthRef.current.toString());
+      } else {
+        localStorage.setItem('rightSidebarWidth', rightWidthRef.current.toString());
+      }
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+  }, []);
 
   // Fetch pending reminders and status on mount
   useEffect(() => {
@@ -75,7 +165,7 @@ export default function Chat({ userId, businessId, onBack }) {
       setMessages([
         {
           sender: "agent",
-          content: "Hola, contame qué situación querés resolver hoy. También podés usar los botones de abajo para ir directo a un tema."
+          content: "Hola, ¿te ayudo con tus tareas? Podés usar las categorías del panel derecho o escribir directamente tu consulta."
         }
       ]);
     }
@@ -137,7 +227,7 @@ export default function Chat({ userId, businessId, onBack }) {
       .find((msg) => msg.decision)?.decision;
   }, [messages]);
 
-  const sendMessage = async (overrideText = null) => {
+  const sendMessage = async (overrideText = null, categoryHint = null, forceNewConversation = false) => {
     const text = overrideText || input.trim();
     if (!text || loading) return;
 
@@ -149,15 +239,18 @@ export default function Chat({ userId, businessId, onBack }) {
     setLoading(true);
 
     try {
+      const body = {
+        user_id: userId,
+        business_id: businessId,
+        conversation_id: forceNewConversation ? null : currentConversation?.id,
+        message: text,
+        channel: "web"
+      };
+      if (categoryHint) body.category_hint = categoryHint;
+
       const data = await apiRequest("/chat", {
         method: "POST",
-        body: JSON.stringify({
-          user_id: userId,
-          business_id: businessId,
-          conversation_id: currentConversation?.id,
-          message: text,
-          channel: "web"
-        })
+        body: JSON.stringify(body)
       });
 
       setMessages((prev) => [
@@ -165,9 +258,12 @@ export default function Chat({ userId, businessId, onBack }) {
         { sender: "agent", content: data.agent_message, decision: data.decision }
       ]);
 
-      // If a new conversation was created on the fly (though we are not doing that logic yet, explicit start only)
-      if (data.conversation_id && !currentConversation) {
-        // Optional: set current conversation if backend created one
+      if (data.conversation_id && (forceNewConversation || !currentConversation)) {
+        setCurrentConversation({
+          id: data.conversation_id,
+          type: "general",
+          title: data.conversation_title || "Nueva conversación"
+        });
       }
 
     } catch (error) {
@@ -230,8 +326,20 @@ export default function Chat({ userId, businessId, onBack }) {
     setAttachedFiles([]);
   };
 
-  const handleCategorySelect = (message) => {
-    sendMessage(message);
+  const handleCategorySelect = (message, categoryId) => {
+    // Start a new chat for each category click
+    setCurrentConversation(null);
+    setAnalysisPanel(null);
+    setError(null);
+    setAttachedFiles([]);
+    setMessages([
+      {
+        sender: "agent",
+        content: "Hola, ¿te ayudo con tus tareas? Podés usar las categorías del panel derecho o escribir directamente tu consulta."
+      }
+    ]);
+    // Send message with category hint after state reset
+    setTimeout(() => sendMessage(message, categoryId, true), 50);
   };
 
   const handleFileSelect = (files) => {
@@ -243,135 +351,106 @@ export default function Chat({ userId, businessId, onBack }) {
   };
 
   return (
-    <main className="flex flex-col h-screen max-w-5xl mx-auto theme-transition">
-      {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleNewChat}
-            className="btn-ghost text-sm font-medium flex items-center gap-1"
-            title="Iniciar nuevo chat"
-          >
-            <span className="text-lg">+</span> Nuevo
-          </button>
-          <button
-            onClick={() => setSearchOpen(true)}
-            className="btn-ghost text-sm font-medium"
-            title="Buscar conversaciones"
-          >
-            🔍 Buscar
-          </button>
-          <button className="btn-ghost text-sm font-medium opacity-60 cursor-not-allowed">
-            ⚡ Tareas
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Current Context Title */}
-          {currentConversation && (
-            <span className="text-xs font-semibold px-2 py-1 rounded bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 mr-2">
-              {currentConversation.title || "Conversación"}
-            </span>
-          )}
-
-          {/* Periodic Buttons */}
-          <button
-            onClick={() => {
-              startPeriodicConversation("weekly");
-            }}
-            disabled={loading || !periodicStatus.weekly_available}
-            className={`btn-periodic btn-periodic-weekly text-sm ${currentConversation?.type === "weekly" ? "btn-periodic-active" : ""
-              }`}
-            title={periodicStatus.weekly_available ? "Iniciar decisión semanal" : "No disponible aún"}
-          >
-            {loading && currentConversation?.type === 'weekly' ? (
-              <span className="w-3 h-3 spinner inline-block" />
-            ) : (
-              "📊 Decisión Semanal"
-            )}
-            {hasWeeklyReminder && <span className="reminder-badge" />}
-          </button>
-
-          <button
-            onClick={() => {
-              startPeriodicConversation("monthly");
-            }}
-            disabled={loading || !periodicStatus.monthly_available}
-            className={`btn-periodic btn-periodic-monthly text-sm ${currentConversation?.type === "monthly" ? "btn-periodic-active" : ""
-              }`}
-            title={periodicStatus.monthly_available ? "Iniciar decisión mensual" : `Faltan ${4 - periodicStatus.weekly_count} semanas`}
-          >
-            {loading && currentConversation?.type === 'monthly' ? (
-              <span className="w-3 h-3 spinner inline-block" />
-            ) : (
-              "📈 Decisión Mensual"
-            )}
-            {hasMonthlyReminder && <span className="reminder-badge" />}
-          </button>
-
-          <div className="w-px h-6 mx-1" style={{ backgroundColor: "var(--border-color)" }} />
-
-          <ThemeToggle />
-          <button
-            onClick={onBack}
-            className="btn-ghost text-sm"
-          >
-            Esc
-          </button>
-        </div>
-      </header>
-
-      {/* Search Modal */}
-      {searchOpen && (
-        <ConversationSearchModal
-          businessId={businessId}
-          onClose={() => setSearchOpen(false)}
-          onSelect={(conv) => {
-            setCurrentConversation(conv);
-            setSearchOpen(false);
-          }}
-        />
+    <main className="flex h-screen overflow-hidden theme-transition">
+      {/* Left Sidebar */}
+      {!leftSidebarCollapsed && (
+        <>
+          <LeftSidebar
+            businessId={businessId}
+            currentConversation={currentConversation}
+            onNewChat={handleNewChat}
+            onSelectConversation={setCurrentConversation}
+            collapsed={leftSidebarCollapsed}
+            onToggle={() => setLeftSidebarCollapsed(!leftSidebarCollapsed)}
+            style={{ width: `${leftWidth}px` }}
+          />
+          <div
+            className={`resize-handle ${resizingRef.current === 'left' ? 'active' : ''}`}
+            onMouseDown={handleResizeStart('left')}
+          />
+        </>
       )}
 
-      {/* Periodic Analysis Panel */}
-      {analysisPanel && (
-        <PeriodicAnalysisPanel
-          data={analysisPanel.data}
-          type={analysisPanel.type}
-          onClose={() => setAnalysisPanel(null)}
-        />
-      )}
+      {/* Main Chat Area */}
+      <div className="flex flex-col flex-1 h-screen min-w-0">
+        {/* Simplified Header */}
+        <header className="flex items-center justify-between px-6 py-3 border-b border-border-light dark:border-border-dark bg-bg-primary">
+          <div className="flex items-center gap-3">
+            {/* Sidebar toggle */}
+            <button
+              onClick={() => setLeftSidebarCollapsed(!leftSidebarCollapsed)}
+              className="p-2 hover:bg-bg-secondary rounded-lg transition-colors"
+              title={leftSidebarCollapsed ? "Mostrar panel izquierdo" : "Ocultar panel izquierdo"}
+            >
+              <span className="text-xl">{leftSidebarCollapsed ? '☰' : '◀'}</span>
+            </button>
 
-      {/* Reminder Banner */}
-      {reminders.length > 0 && !analysisPanel && !currentConversation && (
-        <div className="reminder-banner px-6 py-3 flex items-center justify-between animate-slide-up">
+            {currentConversation && (
+              <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300">
+                {currentConversation.title || "Conversación"}
+              </span>
+            )}
+          </div>
+
           <div className="flex items-center gap-2">
-            <span className="text-lg">🔔</span>
-            <span className="text-sm font-medium">{reminders[0].message}</span>
-          </div>
-          <div className="flex gap-2">
-            <button
-              // Redirect to the appropriate decision flow
-              onClick={() => startPeriodicConversation(reminders[0].type)}
-              className="btn-primary text-xs px-3 py-1"
-            >
-              Iniciar ahora
+            <ThemeToggle />
+            <button onClick={onBack} className="text-sm px-3 py-1.5 hover:bg-bg-secondary rounded-lg transition-colors">
+              Salir
             </button>
-            <button
-              onClick={() => {
-                apiRequest(`/periodic/reminders/${reminders[0].id}/dismiss`, { method: "POST" }).catch(() => { });
-                setReminders((prev) => prev.filter((r) => r.id !== reminders[0].id));
-              }}
-              className="btn-ghost text-xs px-3 py-1"
-            >
-              Después
-            </button>
-          </div>
-        </div>
-      )}
 
-      {/* Messages Area */}
-      <section className="flex-1 overflow-y-auto px-6 py-6 space-y-4">
+            {/* Right sidebar toggle */}
+            <button
+              onClick={() => setRightSidebarCollapsed(!rightSidebarCollapsed)}
+              className="p-2 hover:bg-bg-secondary rounded-lg transition-colors"
+              title={rightSidebarCollapsed ? "Mostrar panel derecho" : "Ocultar panel derecho"}
+            >
+              <span className="text-xl">{rightSidebarCollapsed ? '☰' : '▶'}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Reminder Banner */}
+        {reminders.length > 0 && !analysisPanel && !currentConversation && (
+          <div className="reminder-banner px-6 py-3 flex items-center justify-between animate-slide-up">
+            <div className="flex items-center gap-2">
+              <span className="text-lg">🔔</span>
+              <span className="text-sm font-medium">{reminders[0].message}</span>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => startPeriodicConversation(reminders[0].type)}
+                className="btn-primary text-xs px-3 py-1"
+              >
+                Iniciar ahora
+              </button>
+              <button
+                onClick={() => {
+                  apiRequest(`/periodic/reminders/${reminders[0].id}/dismiss`, { method: "POST" }).catch(() => { });
+                  setReminders((prev) => prev.filter((r) => r.id !== reminders[0].id));
+                }}
+                className="btn-ghost text-xs px-3 py-1"
+              >
+                Después
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Messages Area */}
+        <section className="flex-1 overflow-y-auto px-6 py-6 space-y-4">
+          {/* Welcome message for new chats */}
+          {!currentConversation && messages.length === 1 && (
+            <div className="flex items-center justify-center h-full">
+              <div className="text-center max-w-md">
+                <h2 className="text-4xl font-semibold mb-4 bg-gradient-to-r from-brand-600 to-brand-400 bg-clip-text text-transparent">
+                  ¿te ayudo con tus tareas?
+                </h2>
+                <p className="text-base text-text-secondary">
+                  Usá las categorías e integraciones del panel derecho, o escribí directamente tu consulta
+                </p>
+              </div>
+            </div>
+          )}
         {messages.map((message, index) => (
           <div
             key={`${message.sender}-${index}`}
@@ -406,10 +485,10 @@ export default function Chat({ userId, businessId, onBack }) {
         <div ref={scrollRef} />
       </section>
 
-      {/* Decision Info Panel (if exists) */}
-      {lastDecision && (
+      {/* Decision Info Panel - only for periodic conversations */}
+      {lastDecision && (currentConversation?.type === 'weekly' || currentConversation?.type === 'monthly') && (
         <section className="px-6 py-4 border-t animate-slide-up" style={{ backgroundColor: "var(--bg-secondary)" }}>
-          <div className="max-w-3xl mx-auto">
+          <div className="mx-auto">
             <h3 className="text-sm font-semibold text-brand-500 mb-3 flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-brand-500 animate-pulse-soft" />
               Decisión detectada
@@ -436,10 +515,10 @@ export default function Chat({ userId, businessId, onBack }) {
         </section>
       )}
 
-      {/* Decision Cards (Type B) */}
-      {lastDecision?.decision_type === "B" && (
+      {/* Decision Cards (Type B) - only for periodic conversations */}
+      {lastDecision?.decision_type === "B" && (currentConversation?.type === 'weekly' || currentConversation?.type === 'monthly') && (
         <section className="px-6 py-4 border-t" style={{ backgroundColor: "var(--bg-tertiary)" }}>
-          <div className="max-w-3xl mx-auto">
+          <div className="mx-auto">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               {/* Option 1 */}
               <button
@@ -482,68 +561,101 @@ export default function Chat({ userId, businessId, onBack }) {
         </section>
       )}
 
-      {/* Error Display */}
-      {error && (
-        <div className="px-6 py-2 bg-red-50 dark:bg-red-900/20 border-t border-red-200 dark:border-red-800">
-          <p className="text-sm text-red-600 dark:text-red-400 text-center">{error}</p>
-        </div>
-      )}
-
-      {/* Category Quick Access */}
-      {!currentConversation && messages.length <= 2 && (
-        <div className="px-6 py-4 border-t">
-          <p className="text-xs text-center mb-3 opacity-60">Acceso rápido por categoría:</p>
-          <div className="flex justify-center">
-            <CategoryButtons onSelect={handleCategorySelect} disabled={loading} />
+        {/* Error Display */}
+        {error && (
+          <div className="mx-6 mb-4 p-4 rounded-xl bg-red-500/20 border border-red-500/50 text-red-700 dark:text-red-300">
+            {error}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Attached Files Preview */}
-      {attachedFiles.length > 0 && (
-        <div className="px-6 py-2 border-t flex flex-wrap gap-2" style={{ backgroundColor: "var(--bg-secondary)" }}>
-          {attachedFiles.map((file, index) => (
-            <div key={index} className="flex items-center gap-2 bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 px-3 py-1 rounded-full text-sm">
-              <span>📎 {file.name}</span>
-              <button
-                onClick={() => removeFile(index)}
-                className="hover:text-red-500"
-              >
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+        {/* Attached Files Preview */}
+        {attachedFiles.length > 0 && (
+          <div className="mx-6 mb-2 flex gap-2 flex-wrap">
+            {attachedFiles.map((file, index) => (
+              <div key={index} className="flex items-center gap-2 bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 px-3 py-1 rounded-full text-sm">
+                <span>📎 {file.name}</span>
+                <button
+                  onClick={() => removeFile(index)}
+                  className="hover:text-red-500"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
-      {/* Input Area */}
-      <footer className="px-6 py-4 border-t" style={{ backgroundColor: "var(--bg-secondary)" }}>
-        <div className="max-w-3xl mx-auto flex gap-3 items-center">
-          <FileUploadButton onFileSelect={handleFileSelect} disabled={loading} />
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyPress={handleKeyPress}
-            className="chat-input flex-1"
-            placeholder="Escribí tu mensaje..."
-            disabled={loading}
+        {/* Input Area */}
+        <footer className="px-6 py-4 border-t border-border-light dark:border-border-dark bg-bg-secondary">
+          <div className="mx-auto flex gap-3 items-center">
+            <FileUploadButton onFileSelect={handleFileSelect} disabled={loading} />
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyPress={handleKeyPress}
+              className="chat-input flex-1"
+              placeholder="hablemos de tu negocio..."
+              disabled={loading}
+            />
+            <button
+              onClick={() => sendMessage()}
+              disabled={loading || !input.trim()}
+              className="px-6 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {loading ? (
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                "Enviar →"
+              )}
+            </button>
+          </div>
+        </footer>
+      </div>
+
+      {/* Right Sidebar */}
+      {!rightSidebarCollapsed && (
+        <>
+          <div
+            className={`resize-handle ${resizingRef.current === 'right' ? 'active' : ''}`}
+            onMouseDown={handleResizeStart('right')}
           />
-          <button
-            onClick={() => sendMessage()}
-            disabled={loading || !input.trim()}
-            className="btn-primary px-6 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? (
-              <div className="w-4 h-4 spinner" />
-            ) : (
-              <span>Enviar →</span>
-            )}
-          </button>
-        </div>
-      </footer>
+          <RightSidebar
+            periodicStatus={periodicStatus}
+            onStartPeriodic={startPeriodicConversation}
+            onCategorySelect={handleCategorySelect}
+            onOpenIntegraciones={onOpenIntegraciones}
+            hasWeeklyReminder={hasWeeklyReminder}
+            hasMonthlyReminder={hasMonthlyReminder}
+            loading={loading}
+            collapsed={rightSidebarCollapsed}
+            onToggle={() => setRightSidebarCollapsed(!rightSidebarCollapsed)}
+            businessId={businessId}
+            style={{ width: `${rightWidth}px` }}
+          />
+        </>
+      )}
 
-      {/* Economic Widget (corner) */}
+      {/* Overlays and modals */}
+      {analysisPanel && (
+        <PeriodicAnalysisPanel
+          data={analysisPanel.data}
+          type={analysisPanel.type}
+          onClose={() => setAnalysisPanel(null)}
+        />
+      )}
+
       <EconomicWidget />
+
+      {/* Mobile sidebar overlay */}
+      {((!leftSidebarCollapsed || !rightSidebarCollapsed) && typeof window !== 'undefined' && window.innerWidth < 1024) && (
+        <div
+          className="sidebar-overlay"
+          onClick={() => {
+            setLeftSidebarCollapsed(true);
+            setRightSidebarCollapsed(true);
+          }}
+        />
+      )}
     </main>
   );
 }

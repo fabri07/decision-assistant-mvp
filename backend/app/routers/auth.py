@@ -35,6 +35,7 @@ class RegistroRequest(BaseModel):
     password: str
     nombre: str
     telefono: str
+    metodo_verificacion: str = "email"  # "email", "phone", o "both"
 
 
 class RegistroResponse(BaseModel):
@@ -136,87 +137,110 @@ def registrar_usuario(
     if not password_valido:
         raise HTTPException(status_code=400, detail=password_error)
     
-    # 3. Validar teléfono
-    telefono_valido, telefono_error, telefono_normalizado = validar_telefono_argentina(data.telefono)
-    if not telefono_valido:
-        raise HTTPException(status_code=400, detail=telefono_error)
+    # 3. Validar método de verificación
+    if data.metodo_verificacion not in ("email", "phone", "both"):
+        raise HTTPException(status_code=400, detail="Método de verificación inválido")
+
+    # 4. Validar teléfono (solo si se va a usar para verificación)
+    telefono_normalizado = None
+    if data.metodo_verificacion in ("phone", "both"):
+        telefono_valido, telefono_error, telefono_normalizado = validar_telefono_argentina(data.telefono)
+        if not telefono_valido:
+            raise HTTPException(status_code=400, detail=telefono_error)
+    elif data.telefono:  # Si envió teléfono pero no lo usa para verificación, validarlo igual
+        telefono_valido, telefono_error, telefono_normalizado = validar_telefono_argentina(data.telefono)
+        if not telefono_valido:
+            raise HTTPException(status_code=400, detail=telefono_error)
     
-    # 4. Verificar que email no exista
+    # 5. Verificar que email no exista
     existing_email = db.query(User).filter(
         User.email == data.email.lower(),
         User.deleted_at.is_(None)
     ).first()
     if existing_email:
         raise HTTPException(status_code=400, detail="Este email ya está registrado")
-    
-    # 5. Verificar que teléfono no exista
-    existing_phone = db.query(User).filter(
-        User.phone == telefono_normalizado,
-        User.deleted_at.is_(None)
-    ).first()
-    if existing_phone:
-        raise HTTPException(status_code=400, detail="Este teléfono ya está registrado")
-    
-    # 6. Hashear contraseña
+
+    # 6. Verificar que teléfono no exista (solo si se proporciona)
+    if telefono_normalizado:
+        existing_phone = db.query(User).filter(
+            User.phone == telefono_normalizado,
+            User.deleted_at.is_(None)
+        ).first()
+        if existing_phone:
+            raise HTTPException(status_code=400, detail="Este teléfono ya está registrado")
+
+    # 7. Hashear contraseña
     password_hash = PasswordService.hash_password(data.password)
-    
-    # 7. Crear usuario
+
+    # 8. Crear usuario con verificaciones según método elegido
     user = User(
         email=data.email.lower(),
         phone=telefono_normalizado,
         password_hash=password_hash,
         name=data.nombre,
-        email_verified=False,
-        phone_verified=False,
+        email_verified=(data.metodo_verificacion == "phone"),  # Si solo usa phone, email ya está "verificado"
+        phone_verified=(data.metodo_verificacion == "email"),  # Si solo usa email, phone ya está "verificado"
     )
     db.add(user)
     db.commit()
     db.refresh(user)
     
-    # 8. Generar códigos de verificación
-    codigo_email = generar_codigo_verificacion(6)
-    codigo_sms = generar_codigo_verificacion(6)
+    # 9. Generar y enviar códigos según método elegido
     expires_at = datetime.utcnow() + timedelta(minutes=settings.verification_code_expire_minutes)
-    
-    # Guardar código email
-    code_email = VerificationCode(
-        user_id=user.id,
-        type="email",
-        code=codigo_email,
-        expires_at=expires_at,
-        ip_address=get_client_ip(request),
-        user_agent=request.headers.get("user-agent"),
-    )
-    db.add(code_email)
-    
-    # Guardar código SMS
-    code_sms = VerificationCode(
-        user_id=user.id,
-        type="phone",
-        code=codigo_sms,
-        expires_at=expires_at,
-        ip_address=get_client_ip(request),
-        user_agent=request.headers.get("user-agent"),
-    )
-    db.add(code_sms)
-    db.commit()
-    
-    # 9. Enviar códigos
-    email_service = get_email_service()
-    sms_service = get_sms_service()
-    
-    email_service.enviar_codigo_verificacion(data.email, codigo_email, data.nombre)
-    sms_service.enviar_codigo_verificacion(telefono_normalizado, codigo_sms)
-    
+    requiere_email = data.metodo_verificacion in ("email", "both")
+    requiere_phone = data.metodo_verificacion in ("phone", "both")
+
+    # Enviar código de email
+    if requiere_email:
+        codigo_email = generar_codigo_verificacion(6)
+        code_email = VerificationCode(
+            user_id=user.id,
+            type="email",
+            code=codigo_email,
+            expires_at=expires_at,
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+        )
+        db.add(code_email)
+        db.commit()
+
+        email_service = get_email_service()
+        email_service.enviar_codigo_verificacion(data.email, codigo_email, data.nombre)
+
+    # Enviar código de SMS
+    if requiere_phone:
+        codigo_sms = generar_codigo_verificacion(6)
+        code_sms = VerificationCode(
+            user_id=user.id,
+            type="phone",
+            code=codigo_sms,
+            expires_at=expires_at,
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+        )
+        db.add(code_sms)
+        db.commit()
+
+        sms_service = get_sms_service()
+        sms_service.enviar_codigo_verificacion(telefono_normalizado, codigo_sms)
+
     # 10. Log de registro
     log_auth_event(db, user.id, "registro", True, request)
-    
+
+    # Mensaje personalizado según método
+    if data.metodo_verificacion == "email":
+        mensaje = "Registro exitoso. Verificá tu email."
+    elif data.metodo_verificacion == "phone":
+        mensaje = "Registro exitoso. Verificá tu teléfono."
+    else:
+        mensaje = "Registro exitoso. Verificá tu email y teléfono."
+
     return RegistroResponse(
         user_id=user.id,
         email=data.email,
-        mensaje="Registro exitoso. Verificá tu email y teléfono.",
-        requiere_verificacion_email=True,
-        requiere_verificacion_telefono=True,
+        mensaje=mensaje,
+        requiere_verificacion_email=requiere_email,
+        requiere_verificacion_telefono=requiere_phone,
     )
 
 

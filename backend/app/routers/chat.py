@@ -56,6 +56,26 @@ def get_top_categories(all_scores: dict, limit: int = 4) -> List[dict]:
 
 @router.post("", response_model=schemas.ChatResponse)
 def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
+    conversation_id = payload.conversation_id
+    conversation_title = None
+    if not conversation_id:
+        if payload.category_hint:
+            conversation_title = payload.category_hint.capitalize()
+        else:
+            conversation_title = (payload.message or "Nueva conversación").strip()[:60]
+        conversation = crud.create_conversation(
+            db,
+            payload.business_id,
+            title=conversation_title,
+            type="general",
+            meta={"category_hint": payload.category_hint} if payload.category_hint else None,
+        )
+        conversation_id = conversation.id
+    else:
+        conversation = crud.get_conversation(db, conversation_id)
+        if conversation:
+            conversation_title = conversation.title
+
     business = crud.get_business(db, payload.business_id)
     weekly_metric = crud.get_latest_weekly_metric(db, payload.business_id)
     products = crud.get_active_products(db, payload.business_id)
@@ -81,15 +101,21 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         context["weekly_expenses_total"] = float(weekly_metric.expenses_total) if weekly_metric.expenses_total else None
 
     if products:
-        context["top_products"] = [
+        product_context = [
             {
                 "name": product.name,
                 "stock_now": product.stock_now,
                 "stock_min": product.stock_min,
+                "unit_cost": float(product.unit_cost) if product.unit_cost is not None else None,
                 "unit_price": float(product.unit_price) if product.unit_price is not None else None,
-                "last_sale": product.last_sale.isoformat() if product.last_sale else None,
+                "last_sale": product.last_sale,
             }
             for product in products
+        ]
+        context["products"] = product_context
+        context["top_products"] = [
+            {**p, "last_sale": p["last_sale"].isoformat() if p["last_sale"] else None}
+            for p in product_context
         ]
 
     crud.create_message(
@@ -98,7 +124,7 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         payload.channel, 
         "user", 
         payload.message,
-        conversation_id=payload.conversation_id
+        conversation_id=conversation_id
     )
 
     # Extraer datos y clasificar usando NLP
@@ -136,7 +162,11 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
     except Exception:
         pass
 
-    decision_payload = decision_engine(context, payload.message)
+    decision_payload = decision_engine(
+        context,
+        payload.message,
+        forced_category=payload.category_hint,
+    )
     agent_message = build_agent_message(decision_payload)
 
     decision = None
@@ -166,7 +196,7 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         payload.channel, 
         "assistant", 
         agent_message,
-        conversation_id=payload.conversation_id
+        conversation_id=conversation_id
     )
 
     # Construir respuesta
@@ -175,7 +205,8 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         decision=decision,
         missing_data=decision_payload.get("missing_data", False),
         missing_fields=decision_payload.get("missing_fields"),
-        conversation_id=payload.conversation_id
+        conversation_id=conversation_id,
+        conversation_title=conversation_title,
     )
     
     # Agregar info de confirmación si la confianza es baja

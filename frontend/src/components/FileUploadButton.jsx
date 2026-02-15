@@ -1,8 +1,11 @@
 import { useRef, useState } from "react";
+import FileTypeTooltip from "./FileTypeTooltip";
 
 export default function FileUploadButton({ onFileSelect, disabled }) {
     const fileInputRef = useRef(null);
     const [dragOver, setDragOver] = useState(false);
+    const [showTooltip, setShowTooltip] = useState(false);
+    const hoverTimeoutRef = useRef(null);
 
     const handleClick = () => {
         fileInputRef.current?.click();
@@ -34,17 +37,32 @@ export default function FileUploadButton({ onFileSelect, disabled }) {
         setDragOver(false);
     };
 
+    const handleMouseEnter = () => {
+        hoverTimeoutRef.current = setTimeout(() => {
+            setShowTooltip(true);
+        }, 500);
+    };
+
+    const handleMouseLeave = () => {
+        if (hoverTimeoutRef.current) {
+            clearTimeout(hoverTimeoutRef.current);
+        }
+        setShowTooltip(false);
+    };
+
     return (
-        <>
+        <div className="relative">
             <button
                 type="button"
                 onClick={handleClick}
+                onMouseEnter={handleMouseEnter}
+                onMouseLeave={handleMouseLeave}
                 disabled={disabled}
                 onDrop={handleDrop}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 className={`file-upload-btn ${dragOver ? "bg-brand-100 dark:bg-brand-900/30" : ""} disabled:opacity-50`}
-                title="Adjuntar archivo"
+                aria-label="Adjuntar archivo"
             >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -55,6 +73,7 @@ export default function FileUploadButton({ onFileSelect, disabled }) {
                     />
                 </svg>
             </button>
+
             <input
                 ref={fileInputRef}
                 type="file"
@@ -63,6 +82,8 @@ export default function FileUploadButton({ onFileSelect, disabled }) {
                 className="hidden"
                 accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"
             />
-        </>
+
+            <FileTypeTooltip visible={showTooltip} onClose={() => setShowTooltip(false)} />
+        </div>
     );
 }

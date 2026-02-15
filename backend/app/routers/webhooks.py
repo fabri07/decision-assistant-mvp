@@ -63,6 +63,78 @@ class PriceAlertPayload(WebhookPayload):
     products: list = []  # [{name, old_price, new_price}]
 
 
+class MercadoLibrePayload(WebhookPayload):
+    event_subtype: str = "sale"  # sale/question/stock_change
+    item_id: str = ""
+    order_id: Optional[str] = None
+    question_text: Optional[str] = None
+    quantity_sold: Optional[int] = None
+    price: Optional[float] = None
+    current_stock: Optional[int] = None
+
+
+class BankNotificationPayload(WebhookPayload):
+    bank_name: str = ""
+    notification_type: str = "transfer_in"  # transfer_in/transfer_out/payment/debit
+    amount: float = 0.0
+    currency: str = "ARS"
+    description: str = ""
+    sender_or_recipient: str = ""
+    date: str = ""
+
+
+class AfipAlertPayload(WebhookPayload):
+    alert_type: str = "vencimiento_iva"  # vencimiento_iva/vencimiento_iibb/nueva_factura/retencion
+    due_date: str = ""
+    amount: Optional[float] = None
+    tax_type: str = ""
+    period: str = ""
+    description: str = ""
+
+
+class SocialMessagePayload(WebhookPayload):
+    platform: str = "instagram"  # instagram/facebook
+    message_type: str = "dm"  # dm/comment/mention
+    sender_name: str = ""
+    sender_id: str = ""
+    content: str = ""
+    post_id: Optional[str] = None
+    is_story_reply: bool = False
+
+
+class TelegramPayload(WebhookPayload):
+    chat_id: str = ""
+    sender_name: str = ""
+    content: str = ""
+    is_group: bool = False
+    has_photo: bool = False
+    photo_url: Optional[str] = None
+
+
+class DeliveryPayload(WebhookPayload):
+    platform: str = "rappi"  # rappi/pedidosya/other
+    order_id: str = ""
+    order_status: str = "new"  # new/preparing/dispatched/delivered/cancelled
+    items: list = []
+    total: float = 0.0
+    customer_name: str = ""
+    delivery_address: str = ""
+    estimated_time: Optional[int] = None
+
+
+class CompetitorPayload(WebhookPayload):
+    competitor_name: str = ""
+    products: list = []  # [{product_name, price}]
+
+
+class ExpiryCheckPayload(WebhookPayload):
+    pass  # Solo necesita business_id
+
+
+class DemandPredictionPayload(WebhookPayload):
+    pass  # Trigger semanal, solo necesita business_id
+
+
 class WebhookResponse(BaseModel):
     success: bool
     event_id: Optional[str] = None
@@ -262,6 +334,162 @@ def webhook_price_alert(
         "products": payload.products,
     })
     return create_event_and_enqueue(db, "price_alert", payload)
+
+
+@router.post("/mercadolibre-event", response_model=WebhookResponse)
+def webhook_mercadolibre_event(
+    payload: MercadoLibrePayload,
+    db: Session = Depends(get_db),
+):
+    """
+    n8n trigger: Evento de MercadoLibre (venta, pregunta, cambio de stock).
+    """
+    payload.data.update({
+        "event_subtype": payload.event_subtype,
+        "item_id": payload.item_id,
+        "order_id": payload.order_id,
+        "question_text": payload.question_text,
+        "quantity_sold": payload.quantity_sold,
+        "price": payload.price,
+        "current_stock": payload.current_stock,
+    })
+    return create_event_and_enqueue(db, "mercadolibre_event", payload)
+
+
+@router.post("/bank-notification", response_model=WebhookResponse)
+def webhook_bank_notification(
+    payload: BankNotificationPayload,
+    db: Session = Depends(get_db),
+):
+    """
+    n8n trigger: Notificación bancaria (transferencia, pago, débito).
+    """
+    payload.data.update({
+        "bank_name": payload.bank_name,
+        "notification_type": payload.notification_type,
+        "amount": payload.amount,
+        "currency": payload.currency,
+        "description": payload.description,
+        "sender_or_recipient": payload.sender_or_recipient,
+        "date": payload.date,
+    })
+    return create_event_and_enqueue(db, "bank_notification", payload)
+
+
+@router.post("/afip-alert", response_model=WebhookResponse)
+def webhook_afip_alert(
+    payload: AfipAlertPayload,
+    db: Session = Depends(get_db),
+):
+    """
+    n8n trigger: Alerta de AFIP (vencimiento, factura, retención).
+    """
+    payload.data.update({
+        "alert_type": payload.alert_type,
+        "due_date": payload.due_date,
+        "amount": payload.amount,
+        "tax_type": payload.tax_type,
+        "period": payload.period,
+        "description": payload.description,
+    })
+    return create_event_and_enqueue(db, "afip_alert", payload)
+
+
+@router.post("/social-message", response_model=WebhookResponse)
+def webhook_social_message(
+    payload: SocialMessagePayload,
+    db: Session = Depends(get_db),
+):
+    """
+    n8n trigger: Mensaje de Instagram/Facebook (DM, comentario, mención).
+    """
+    payload.data.update({
+        "platform": payload.platform,
+        "message_type": payload.message_type,
+        "sender_name": payload.sender_name,
+        "sender_id": payload.sender_id,
+        "content": payload.content,
+        "post_id": payload.post_id,
+        "is_story_reply": payload.is_story_reply,
+    })
+    return create_event_and_enqueue(db, "social_message", payload)
+
+
+@router.post("/telegram-message", response_model=WebhookResponse)
+def webhook_telegram_message(
+    payload: TelegramPayload,
+    db: Session = Depends(get_db),
+):
+    """
+    n8n trigger: Mensaje de Telegram Bot.
+    """
+    payload.data.update({
+        "chat_id": payload.chat_id,
+        "sender_name": payload.sender_name,
+        "content": payload.content,
+        "is_group": payload.is_group,
+        "has_photo": payload.has_photo,
+        "photo_url": payload.photo_url,
+    })
+    return create_event_and_enqueue(db, "telegram_message", payload)
+
+
+@router.post("/delivery-order", response_model=WebhookResponse)
+def webhook_delivery_order(
+    payload: DeliveryPayload,
+    db: Session = Depends(get_db),
+):
+    """
+    n8n trigger: Pedido de plataforma delivery (Rappi, PedidosYa).
+    """
+    payload.data.update({
+        "platform": payload.platform,
+        "order_id": payload.order_id,
+        "order_status": payload.order_status,
+        "items": payload.items,
+        "total": payload.total,
+        "customer_name": payload.customer_name,
+        "delivery_address": payload.delivery_address,
+        "estimated_time": payload.estimated_time,
+    })
+    return create_event_and_enqueue(db, "delivery_order", payload)
+
+
+@router.post("/expiry-check", response_model=WebhookResponse)
+def webhook_expiry_check(
+    payload: ExpiryCheckPayload,
+    db: Session = Depends(get_db),
+):
+    """
+    Trigger manual o cron: Chequeo de productos por vencer.
+    """
+    return create_event_and_enqueue(db, "expiry_check", payload)
+
+
+@router.post("/competitor-prices", response_model=WebhookResponse)
+def webhook_competitor_prices(
+    payload: CompetitorPayload,
+    db: Session = Depends(get_db),
+):
+    """
+    n8n trigger: Precios de competidores capturados.
+    """
+    payload.data.update({
+        "competitor_name": payload.competitor_name,
+        "products": payload.products,
+    })
+    return create_event_and_enqueue(db, "competitor_prices", payload)
+
+
+@router.post("/demand-prediction", response_model=WebhookResponse)
+def webhook_demand_prediction(
+    payload: DemandPredictionPayload,
+    db: Session = Depends(get_db),
+):
+    """
+    Trigger semanal: Ejecutar predicción de demanda.
+    """
+    return create_event_and_enqueue(db, "demand_prediction", payload)
 
 
 # === Status ===

@@ -29,7 +29,29 @@ from app.services.regulatory_guard import (
 
 logger = logging.getLogger(__name__)
 
-PRIORITY_ORDER = ["caja", "operación", "orden", "mejora"]
+PRIORITY_ORDER = ["caja", "operacion", "orden", "mejora"]
+
+FOLLOWUP_BY_CATEGORY = {
+    "stock": (
+        "Para ayudarte con stock necesito un mini inventario: "
+        "producto, stock actual, stock minimo y ultima venta de los principales."
+    ),
+    "precios": (
+        "Para ayudarte con precios necesito por producto: "
+        "costo unitario, precio de venta y cuales son los mas vendidos."
+    ),
+    "marketing": (
+        "Perfecto, vamos con marketing. Decime: objetivo (mas clientes o mayor ticket), "
+        "canal principal (local, Instagram, WhatsApp) y presupuesto semanal."
+    ),
+}
+
+MISSING_FIELDS_BY_CATEGORY = {
+    "stock": ["products", "stock_now", "stock_min", "last_sale"],
+    "precios": ["products", "unit_cost", "unit_price"],
+    "marketing": ["objetivo_marketing", "canal_principal", "presupuesto_semanal"],
+}
+
 
 # Configuración para ML router
 ML_CONFIG = {
@@ -159,7 +181,7 @@ def create_default_derivation(message: str = "") -> Dict:
     }
 
 
-def decision_engine(context: Dict, message: str) -> Dict:
+def decision_engine(context: Dict, message: str, forced_category: Optional[str] = None) -> Dict:
     """
     Motor de decisiones principal con arquitectura en capas.
     
@@ -194,7 +216,9 @@ def decision_engine(context: Dict, message: str) -> Dict:
     
     # === CAPA 0: GUARDIA REGULATORIA ===
     # Detectar intención primero para validar datos mínimos
-    intent_category = detect_intent_category(message)
+    intent_category = (forced_category or detect_intent_category(message))
+    if intent_category:
+        intent_category = intent_category.lower()
     decision_metadata["_intent_category"] = intent_category
     
     regulatory_result = regulatory_guard(message, context, intent_category)
@@ -265,6 +289,15 @@ def decision_engine(context: Dict, message: str) -> Dict:
         ]
         if category_decisions:
             applicable_decisions = category_decisions
+        else:
+            followup = FOLLOWUP_BY_CATEGORY.get(intent_category)
+            if followup:
+                return {
+                    "missing_data": True,
+                    "agent_message": followup,
+                    "missing_fields": MISSING_FIELDS_BY_CATEGORY.get(intent_category, []),
+                    **decision_metadata,
+                }
     
     # === CAPA 3: SCORING Y PRIORIZACIÓN ===
     prioritized_decisions = filter_by_priority(applicable_decisions)

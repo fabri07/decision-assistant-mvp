@@ -208,11 +208,80 @@ class IntegrationOut(IntegrationCreate):
     id: str
 
 
+# =============================================================================
+# INTEGRACIONES Y CREDENCIALES
+# =============================================================================
+
+class ServiceCredentialCreate(BaseModel):
+    credential_type: str  # 'oauth_token', 'api_key', 'password'
+    credential_data: Dict[str, Any]
+    expires_at: Optional[datetime] = None
+
+
+class ServiceCredentialOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    business_id: str
+    integration_id: str
+    credential_type: str
+    expires_at: Optional[datetime] = None
+    last_used: Optional[datetime] = None
+    created_at: datetime
+
+
+class WebProfileCreate(BaseModel):
+    site_name: str
+    site_url: str
+    login_method: str = "form"
+    username: Optional[str] = None
+    password: Optional[str] = None
+    api_key: Optional[str] = None
+    selectors: Optional[Dict[str, Any]] = None
+    notes: Optional[str] = None
+
+
+class WebProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    business_id: str
+    site_name: str
+    site_url: str
+    login_method: str
+    active: bool
+    last_login_at: Optional[datetime] = None
+    has_credentials: bool = False
+    notes: Optional[str] = None
+    created_at: datetime
+
+
+class IntegrationStatusOut(BaseModel):
+    provider: str
+    name: str
+    icon: str
+    status: str  # 'connected', 'disconnected', 'pending', 'expired'
+    integration_id: Optional[str] = None
+    connected_at: Optional[datetime] = None
+    last_used: Optional[datetime] = None
+    scopes: Optional[Dict[str, Any]] = None
+
+
+class ConnectProviderRequest(BaseModel):
+    scopes: Optional[Dict[str, Any]] = None
+    credentials: Optional[Dict[str, Any]] = None
+
+
+# =============================================================================
+# CHAT
+# =============================================================================
+
 class ChatRequest(BaseModel):
     user_id: str
     business_id: str
     conversation_id: Optional[str] = None
     message: str
+    category_hint: Optional[str] = None
     channel: str = "web"
 
 
@@ -222,6 +291,7 @@ class ChatResponse(BaseModel):
     missing_data: bool = False
     missing_fields: Optional[list] = None
     conversation_id: Optional[str] = None
+    conversation_title: Optional[str] = None
     
     # Campo para confirmación cuando confianza NLP es baja
     needs_category_confirmation: Optional[bool] = None

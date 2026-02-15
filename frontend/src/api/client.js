@@ -105,6 +105,15 @@ export async function apiRequest(path, options = {}) {
       throw new Error(data.detail || "Error en la solicitud");
     }
     return data;
+  } catch (error) {
+    // Mejorar mensajes de error de red
+    if (error.name === 'AbortError') {
+      throw new Error("La solicitud tardó demasiado. Verificá tu conexión.");
+    }
+    if (error.message === 'Failed to fetch' || error.name === 'TypeError') {
+      throw new Error("No se pudo conectar al servidor. Asegurate que el backend esté corriendo en http://localhost:8000");
+    }
+    throw error;
   } finally {
     clearTimeout(timeout);
   }

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Dict, Optional
 
 from sqlalchemy.orm import Session
@@ -109,6 +109,15 @@ def create_message(
     conversation_id: Optional[str] = None,
     meta: Optional[Dict[str, Any]] = None,
 ) -> models.Message:
+    if conversation_id:
+        conversation = (
+            db.query(models.Conversation)
+            .filter(models.Conversation.id == conversation_id)
+            .first()
+        )
+        if conversation:
+            conversation.updated_at = datetime.utcnow()
+
     message = models.Message(
         business_id=business_id,
         conversation_id=conversation_id,

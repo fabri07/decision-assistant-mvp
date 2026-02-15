@@ -4,9 +4,9 @@
 import { useState, useEffect, useRef } from "react";
 import { verificarCodigo, reenviarCodigo } from "../api/client";
 
-export default function Verificacion({ userId, email, onVerificacionCompleta, onBackToRegistro }) {
-    const [emailVerificado, setEmailVerificado] = useState(false);
-    const [telefonoVerificado, setTelefonoVerificado] = useState(false);
+export default function Verificacion({ userId, email, requiereEmail = true, requierePhone = true, onVerificacionCompleta, onBackToRegistro }) {
+    const [emailVerificado, setEmailVerificado] = useState(!requiereEmail);
+    const [telefonoVerificado, setTelefonoVerificado] = useState(!requierePhone);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [successMessage, setSuccessMessage] = useState("");
@@ -176,11 +176,19 @@ export default function Verificacion({ userId, email, onVerificacionCompleta, on
                 {/* Header */}
                 <div className="text-center mb-8">
                     <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center mb-4">
-                        <span className="text-3xl">✉️</span>
+                        <span className="text-3xl">{requiereEmail && requierePhone ? "✉️" : requiereEmail ? "📧" : "📱"}</span>
                     </div>
                     <h1 className="text-2xl font-bold text-white">Verificá tu cuenta</h1>
                     <p className="text-slate-400 mt-2">
-                        Te enviamos códigos a <span className="text-blue-400">{email}</span>
+                        {requiereEmail && requierePhone && (
+                            <>Te enviamos códigos a tu email y teléfono</>
+                        )}
+                        {requiereEmail && !requierePhone && (
+                            <>Te enviamos un código a <span className="text-blue-400">{email}</span></>
+                        )}
+                        {!requiereEmail && requierePhone && (
+                            <>Te enviamos un código a tu teléfono</>
+                        )}
                     </p>
                 </div>
 
@@ -199,8 +207,8 @@ export default function Verificacion({ userId, email, onVerificacionCompleta, on
 
                 {/* Verification forms */}
                 <div className="space-y-4">
-                    <CodeInput type="email" code={codigoEmail} verified={emailVerificado} />
-                    <CodeInput type="phone" code={codigoTelefono} verified={telefonoVerificado} />
+                    {requiereEmail && <CodeInput type="email" code={codigoEmail} verified={emailVerificado} />}
+                    {requierePhone && <CodeInput type="phone" code={codigoTelefono} verified={telefonoVerificado} />}
                 </div>
 
                 {/* Back button */}
@@ -214,17 +222,26 @@ export default function Verificacion({ userId, email, onVerificacionCompleta, on
                 </div>
 
                 {/* Progress indicator */}
-                {(emailVerificado || telefonoVerificado) && (
+                {(emailVerificado || telefonoVerificado) && (requiereEmail || requierePhone) && (
                     <div className="mt-6 text-center">
-                        <div className="flex justify-center gap-2 mb-2">
-                            <div className={`w-3 h-3 rounded-full ${emailVerificado ? "bg-green-500" : "bg-slate-600"}`} />
-                            <div className={`w-3 h-3 rounded-full ${telefonoVerificado ? "bg-green-500" : "bg-slate-600"}`} />
-                        </div>
-                        <p className="text-slate-400 text-sm">
-                            {emailVerificado && telefonoVerificado
-                                ? "¡Todo listo! Redirigiendo..."
-                                : `${emailVerificado || telefonoVerificado ? "1" : "0"}/2 verificaciones completadas`}
-                        </p>
+                        {requiereEmail && requierePhone && (
+                            <>
+                                <div className="flex justify-center gap-2 mb-2">
+                                    <div className={`w-3 h-3 rounded-full ${emailVerificado ? "bg-green-500" : "bg-slate-600"}`} />
+                                    <div className={`w-3 h-3 rounded-full ${telefonoVerificado ? "bg-green-500" : "bg-slate-600"}`} />
+                                </div>
+                                <p className="text-slate-400 text-sm">
+                                    {emailVerificado && telefonoVerificado
+                                        ? "¡Todo listo! Redirigiendo..."
+                                        : `${(emailVerificado ? 1 : 0) + (telefonoVerificado ? 1 : 0)}/2 verificaciones completadas`}
+                                </p>
+                            </>
+                        )}
+                        {(requiereEmail && !requierePhone) || (!requiereEmail && requierePhone) && (
+                            <p className="text-green-400 text-sm">
+                                ¡Verificación completa! Redirigiendo...
+                            </p>
+                        )}
                     </div>
                 )}
             </div>

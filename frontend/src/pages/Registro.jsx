@@ -14,6 +14,7 @@ export default function Registro({ onRegistroExitoso, onBackToLogin }) {
         email: "",
         password: "",
         telefono: "",
+        metodo_verificacion: "email", // "email", "phone", o "both"
     });
 
     const handlePasswordChange = (e) => {
@@ -47,7 +48,12 @@ export default function Registro({ onRegistroExitoso, onBackToLogin }) {
 
         try {
             const result = await registro(formData);
-            onRegistroExitoso(result.user_id, formData.email);
+            onRegistroExitoso(
+                result.user_id,
+                formData.email,
+                result.requiere_verificacion_email,
+                result.requiere_verificacion_telefono
+            );
         } catch (err) {
             setError(err.message);
         } finally {
@@ -98,6 +104,56 @@ export default function Registro({ onRegistroExitoso, onBackToLogin }) {
                     </div>
 
                     <div>
+                        <label className="block text-sm font-medium text-slate-300 mb-2">
+                            Método de verificación
+                        </label>
+                        <div className="space-y-2">
+                            <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-700/30 border border-slate-600 cursor-pointer hover:border-blue-500 transition-all">
+                                <input
+                                    type="radio"
+                                    name="metodo"
+                                    value="email"
+                                    checked={formData.metodo_verificacion === "email"}
+                                    onChange={(e) => setFormData({ ...formData, metodo_verificacion: e.target.value })}
+                                    className="w-4 h-4 text-blue-500"
+                                />
+                                <div>
+                                    <div className="text-white font-medium">Email</div>
+                                    <div className="text-xs text-slate-400">Recibir código por email</div>
+                                </div>
+                            </label>
+                            <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-700/30 border border-slate-600 cursor-pointer hover:border-blue-500 transition-all">
+                                <input
+                                    type="radio"
+                                    name="metodo"
+                                    value="phone"
+                                    checked={formData.metodo_verificacion === "phone"}
+                                    onChange={(e) => setFormData({ ...formData, metodo_verificacion: e.target.value })}
+                                    className="w-4 h-4 text-blue-500"
+                                />
+                                <div>
+                                    <div className="text-white font-medium">SMS</div>
+                                    <div className="text-xs text-slate-400">Recibir código por teléfono</div>
+                                </div>
+                            </label>
+                            <label className="flex items-center gap-3 p-3 rounded-xl bg-slate-700/30 border border-slate-600 cursor-pointer hover:border-blue-500 transition-all">
+                                <input
+                                    type="radio"
+                                    name="metodo"
+                                    value="both"
+                                    checked={formData.metodo_verificacion === "both"}
+                                    onChange={(e) => setFormData({ ...formData, metodo_verificacion: e.target.value })}
+                                    className="w-4 h-4 text-blue-500"
+                                />
+                                <div>
+                                    <div className="text-white font-medium">Ambos</div>
+                                    <div className="text-xs text-slate-400">Recibir códigos por email y teléfono</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div>
                         <label className="block text-sm font-medium text-slate-300 mb-1">
                             Contraseña
                         </label>
@@ -128,20 +184,24 @@ export default function Registro({ onRegistroExitoso, onBackToLogin }) {
                         )}
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-slate-300 mb-1">
-                            Teléfono (Argentina)
-                        </label>
-                        <input
-                            type="tel"
-                            value={formData.telefono}
-                            onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
-                            required
-                            placeholder="11 1234-5678"
-                            className="w-full px-4 py-3 rounded-xl bg-slate-700/50 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                        />
-                        <p className="text-xs text-slate-500 mt-1">Formato: código de área + número</p>
-                    </div>
+                    {(formData.metodo_verificacion === "phone" || formData.metodo_verificacion === "both") && (
+                        <div>
+                            <label className="block text-sm font-medium text-slate-300 mb-1">
+                                Teléfono (Argentina)
+                            </label>
+                            <input
+                                type="tel"
+                                value={formData.telefono}
+                                onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
+                                required
+                                placeholder="1112345678"
+                                className="w-full px-4 py-3 rounded-xl bg-slate-700/50 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            />
+                            <p className="text-xs text-slate-500 mt-1">
+                                Ingresá el número completo (código de área + número) sin espacios
+                            </p>
+                        </div>
+                    )}
 
                     {error && (
                         <div className="p-3 rounded-xl bg-red-500/20 border border-red-500/50 text-red-300 text-sm">

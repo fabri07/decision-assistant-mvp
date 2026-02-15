@@ -92,47 +92,91 @@ def validar_password(password: str) -> Tuple[bool, str]:
 
 def validar_telefono_argentina(telefono: str) -> Tuple[bool, str, str]:
     """
-    Valida y normaliza teléfono argentino.
-    
-    Formatos aceptados:
-    - 1112345678 -> +5491112345678
-    - 91112345678 -> +5491112345678
-    - 5491112345678 -> +5491112345678
-    - +5491112345678 -> +5491112345678
-    
+    Valida y normaliza teléfono argentino (celular o fijo).
+
+    Formatos aceptados (ejemplos):
+    - Celular AMBA: 1112345678, 91112345678, 5491112345678
+    - Celular provincia 3 dígitos: 3511234567, 93511234567 (Córdoba)
+    - Celular provincia 4 dígitos: 3572123456, 93572123456 (San Francisco)
+    - Con espacios/guiones: 11 1234-5678, 351-123-4567, 3572 123456
+    - Formato internacional: +5491112345678, +543511234567
+
+    Códigos de área Argentina:
+    - 2 dígitos: 11 (AMBA)
+    - 3 dígitos: 220-299, 341-388 (ciudades grandes)
+    - 4 dígitos: 2xxx, 3xxx (ciudades medianas/pequeñas)
+
     Args:
         telefono: Teléfono a validar
-        
+
     Returns:
         Tupla (es_válido, mensaje_error, telefono_normalizado)
     """
     if not telefono:
         return False, "Teléfono requerido", ""
-    
+
     # Remover espacios, guiones, paréntesis
     telefono_limpio = re.sub(r'[\s\-\(\)]', '', telefono)
-    
-    # Normalizar a formato internacional
-    if telefono_limpio.startswith('+549'):
-        normalizado = telefono_limpio
-    elif telefono_limpio.startswith('549'):
-        normalizado = '+' + telefono_limpio
-    elif telefono_limpio.startswith('9') and len(telefono_limpio) == 11:
-        normalizado = '+54' + telefono_limpio
-    elif len(telefono_limpio) == 10:
-        # Formato: 1112345678 (sin código de área móvil)
-        normalizado = '+549' + telefono_limpio
-    else:
-        return False, "Formato inválido. Ejemplo: 11 1234-5678", ""
-    
-    # Validar longitud (debe ser +54 9 XX XXXX-XXXX = 13 dígitos)
-    if len(normalizado) != 13:
-        return False, "Número incompleto", ""
-    
-    # Validar que todos sean dígitos (excepto el +)
-    if not normalizado[1:].isdigit():
+
+    # Validar que solo contenga dígitos y opcionalmente +
+    if not re.match(r'^\+?[0-9]+$', telefono_limpio):
         return False, "Debe contener solo números", ""
-    
+
+    # Remover el prefijo +54 o 54 si existe
+    if telefono_limpio.startswith('+54'):
+        telefono_limpio = telefono_limpio[3:]
+    elif telefono_limpio.startswith('54'):
+        telefono_limpio = telefono_limpio[2:]
+
+    # Remover el 9 de celular si existe al inicio
+    tiene_9_celular = False
+    if telefono_limpio.startswith('9') and len(telefono_limpio) >= 10:
+        telefono_limpio = telefono_limpio[1:]
+        tiene_9_celular = True
+
+    # Validar longitud total (debe ser 10 dígitos: código área + número)
+    if len(telefono_limpio) < 10:
+        return False, "Número incompleto (mínimo 10 dígitos)", ""
+    if len(telefono_limpio) > 10:
+        return False, "Número demasiado largo (máximo 10 dígitos sin código país)", ""
+
+    # Detectar código de área según los primeros dígitos
+    if telefono_limpio.startswith('11'):
+        # AMBA - código de área 11 (2 dígitos) + número de 8 dígitos
+        codigo_area = telefono_limpio[:2]
+        numero = telefono_limpio[2:]
+        if len(numero) != 8:
+            return False, "Número de AMBA debe tener 8 dígitos después del 11", ""
+    elif telefono_limpio[0] in ['2', '3']:
+        # Detectar si es código de 3 o 4 dígitos
+        # Código de 3 dígitos: 2XX o 3XX donde el tercer dígito está en ciertos rangos
+        primer_digito = telefono_limpio[0]
+        segundo_digito = int(telefono_limpio[1]) if len(telefono_limpio) > 1 else 0
+
+        # Códigos de área de 3 dígitos más comunes
+        if primer_digito == '2' and segundo_digito >= 2:  # 220-299
+            codigo_area = telefono_limpio[:3]
+            numero = telefono_limpio[3:]
+            if len(numero) != 7:
+                return False, "Número con código de 3 dígitos debe tener 7 dígitos", ""
+        elif primer_digito == '3' and 4 <= segundo_digito <= 8:  # 341-388
+            codigo_area = telefono_limpio[:3]
+            numero = telefono_limpio[3:]
+            if len(numero) != 7:
+                return False, "Número con código de 3 dígitos debe tener 7 dígitos", ""
+        else:
+            # Código de área de 4 dígitos
+            codigo_area = telefono_limpio[:4]
+            numero = telefono_limpio[4:]
+            if len(numero) != 6:
+                return False, "Número con código de 4 dígitos debe tener 6 dígitos", ""
+    else:
+        return False, "Código de área inválido (debe comenzar con 11, 2 o 3)", ""
+
+    # Normalizar a formato internacional +54 9 (código) (número)
+    # Para celulares argentinos, siempre incluimos el 9
+    normalizado = f"+549{codigo_area}{numero}"
+
     return True, "", normalizado
 
 
