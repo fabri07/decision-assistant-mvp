@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { apiRequest } from "../api/client.js";
+import { AUTOMATIONS } from "../data/automations.js";
 import ServiceCard from "../components/ServiceCard.jsx";
 
-export default function Integraciones({ businessId, userId, onBack }) {
+export default function AutomatizacionesPage({ businessId, userId, onBack }) {
   const [integrations, setIntegrations] = useState([]);
   const [webProfiles, setWebProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -85,28 +86,119 @@ export default function Integraciones({ businessId, userId, onBack }) {
     }
   };
 
+  const activeAutomations = AUTOMATIONS.filter(a => a.status === "activo");
+  const pendingAutomations = AUTOMATIONS.filter(a => a.status === "pendiente");
+
   return (
     <div className="min-h-screen bg-bg-primary">
       {/* Header */}
       <div className="border-b border-border-light dark:border-border-dark bg-bg-secondary">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <button onClick={onBack} className="text-sm text-brand-500 hover:text-brand-600">
-              ← Volver al chat
+            <button onClick={onBack} className="text-sm text-brand-500 hover:text-brand-600 transition-colors">
+              &larr; Volver al chat
             </button>
-            <h1 className="text-lg font-semibold">Integraciones y Conexiones</h1>
+            <h1 className="text-lg font-semibold">Automatizaciones e Integraciones</h1>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-text-muted">
+            <span className="px-2 py-1 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 font-medium">
+              {activeAutomations.length} activas
+            </span>
+            <span className="px-2 py-1 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 font-medium">
+              {pendingAutomations.length} pendientes
+            </span>
           </div>
         </div>
       </div>
 
       <div className="max-w-6xl mx-auto px-6 py-6 space-y-8">
-        {/* Servicios */}
+        {/* Automatizaciones Activas */}
+        <section>
+          <h2 className="text-base font-semibold mb-4 flex items-center gap-2">
+            <span>⚡</span> Automatizaciones activas
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {activeAutomations.map((item) => (
+              <div
+                key={item.id}
+                className="p-4 rounded-xl border border-green-200 dark:border-green-800/40 bg-bg-secondary hover:shadow-md transition-all"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">{item.icon}</span>
+                    <div>
+                      <h3 className="text-sm font-medium">{item.label}</h3>
+                      <p className="text-[10px] text-text-muted">{item.description}</p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                    Activo
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1 mt-2">
+                  {item.tasks.map((task, idx) => (
+                    <span
+                      key={idx}
+                      className="text-[10px] px-2 py-0.5 rounded-full bg-bg-tertiary text-text-secondary"
+                    >
+                      {task}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Automatizaciones Pendientes */}
+        <section>
+          <h2 className="text-base font-semibold mb-4 flex items-center gap-2">
+            <span>🔮</span> Automatizaciones pendientes
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {pendingAutomations.map((item) => (
+              <div
+                key={item.id}
+                className="p-4 rounded-xl border border-border-light dark:border-border-dark bg-bg-secondary hover:shadow-md transition-all opacity-75 hover:opacity-100"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">{item.icon}</span>
+                    <div>
+                      <h3 className="text-sm font-medium">{item.label}</h3>
+                      <p className="text-[10px] text-text-muted">{item.description}</p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                    Pendiente
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1 mt-2">
+                  {item.tasks.map((task, idx) => (
+                    <span
+                      key={idx}
+                      className="text-[10px] px-2 py-0.5 rounded-full bg-bg-tertiary text-text-secondary"
+                    >
+                      {task}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Servicios Conectados (OAuth) */}
         <section>
           <h2 className="text-base font-semibold mb-4 flex items-center gap-2">
             <span>🔗</span> Servicios conectados
           </h2>
           {loading ? (
             <div className="text-center py-8 text-text-muted">Cargando...</div>
+          ) : integrations.length === 0 ? (
+            <div className="text-center py-6 text-sm text-text-muted border border-dashed border-border-light dark:border-border-dark rounded-xl">
+              No hay servicios configurados aún.
+            </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {integrations.map((integration) => (

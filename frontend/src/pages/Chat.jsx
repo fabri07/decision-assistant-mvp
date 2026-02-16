@@ -7,7 +7,7 @@ import PeriodicAnalysisPanel from "../components/PeriodicAnalysisPanel";
 import LeftSidebar from "../components/LeftSidebar";
 import RightSidebar from "../components/RightSidebar";
 
-export default function Chat({ userId, businessId, onBack, onOpenIntegraciones }) {
+export default function Chat({ userId, businessId, onBack, onOpenAutomatizaciones }) {
   const [messages, setMessages] = useState([
     {
       sender: "agent",
@@ -360,6 +360,7 @@ export default function Chat({ userId, businessId, onBack, onOpenIntegraciones }
             currentConversation={currentConversation}
             onNewChat={handleNewChat}
             onSelectConversation={setCurrentConversation}
+            onOpenAutomatizaciones={onOpenAutomatizaciones}
             collapsed={leftSidebarCollapsed}
             onToggle={() => setLeftSidebarCollapsed(!leftSidebarCollapsed)}
             style={{ width: `${leftWidth}px` }}
@@ -446,7 +447,7 @@ export default function Chat({ userId, businessId, onBack, onOpenIntegraciones }
                   ¿te ayudo con tus tareas?
                 </h2>
                 <p className="text-base text-text-secondary">
-                  Usá las categorías e integraciones del panel derecho, o escribí directamente tu consulta
+                  Usá las categorías del panel derecho o escribí directamente tu consulta
                 </p>
               </div>
             </div>
@@ -623,7 +624,6 @@ export default function Chat({ userId, businessId, onBack, onOpenIntegraciones }
             periodicStatus={periodicStatus}
             onStartPeriodic={startPeriodicConversation}
             onCategorySelect={handleCategorySelect}
-            onOpenIntegraciones={onOpenIntegraciones}
             hasWeeklyReminder={hasWeeklyReminder}
             hasMonthlyReminder={hasMonthlyReminder}
             loading={loading}

@@ -1,182 +1,23 @@
 import { useState, useEffect } from "react";
 import { apiRequest } from "../api/client.js";
+import { AUTOMATIONS } from "../data/automations.js";
 
-const AUTOMATIONS = [
-  {
-    id: "gmail",
-    icon: "📧",
-    label: "Gmail",
-    description: "Emails y adjuntos",
-    status: "activo",
-    tasks: ["Clasificación de emails", "Procesar facturas adjuntas", "Alertas de pagos pendientes"]
-  },
-  {
-    id: "whatsapp",
-    icon: "💬",
-    label: "WhatsApp",
-    description: "Mensajes y audio",
-    status: "activo",
-    tasks: ["Análisis de intención", "Transcripción de audios", "Detección de quejas"]
-  },
-  {
-    id: "sheets",
-    icon: "📊",
-    label: "Google Sheets",
-    description: "Datos financieros",
-    status: "activo",
-    tasks: ["KPIs automáticos", "Margen bruto", "Flujo de caja neto"]
-  },
-  {
-    id: "pos",
-    icon: "🛒",
-    label: "Sistema POS",
-    description: "Ventas e inventario",
-    status: "activo",
-    tasks: ["Clasificación ABC", "Stock muerto", "Horas pico", "Rotación"]
-  },
-  {
-    id: "calendar",
-    icon: "📅",
-    label: "Google Calendar",
-    description: "Eventos y agenda",
-    status: "activo",
-    tasks: ["Listar eventos", "Crear eventos", "Agenda del día"]
-  },
-  {
-    id: "docs",
-    icon: "📄",
-    label: "Google Docs",
-    description: "Documentos",
-    status: "activo",
-    tasks: ["Leer documentos", "Crear documentos"]
-  },
-  {
-    id: "photos",
-    icon: "📸",
-    label: "Google Photos",
-    description: "Fotos (lectura)",
-    status: "activo",
-    tasks: ["Listar álbumes", "Ver fotos"]
-  },
-  {
-    id: "audio",
-    icon: "🎙️",
-    label: "Notas de audio",
-    description: "Speech-to-text",
-    status: "activo",
-    tasks: ["Transcripción Whisper", "Detección tareas"]
-  },
-  {
-    id: "ocr",
-    icon: "📷",
-    label: "Escaneo OCR",
-    description: "Imágenes a texto",
-    status: "activo",
-    tasks: ["OCR tickets", "Listas de precios"]
-  },
-  {
-    id: "scraper",
-    icon: "🔍",
-    label: "Monitor de precios",
-    description: "Precios proveedores",
-    status: "pendiente",
-    tasks: ["Alertas de aumentos", "Alternativas más baratas"]
-  },
-  {
-    id: "drive",
-    icon: "📁",
-    label: "Google Drive",
-    description: "Archivos y docs",
-    status: "pendiente",
-    tasks: ["Procesar facturas PDF", "Escaneo de listas"]
-  },
-  {
-    id: "mercadolibre",
-    icon: "🛍️",
-    label: "MercadoLibre",
-    description: "Ventas y preguntas",
-    status: "pendiente",
-    tasks: ["Monitorear ventas", "Alertar preguntas", "Control de stock"]
-  },
-  {
-    id: "bank",
-    icon: "🏦",
-    label: "Banco",
-    description: "Movimientos y pagos",
-    status: "pendiente",
-    tasks: ["Detectar transferencias", "Conciliar pagos", "Alertas débitos"]
-  },
-  {
-    id: "afip",
-    icon: "📋",
-    label: "AFIP",
-    description: "Impuestos y facturas",
-    status: "pendiente",
-    tasks: ["Vencimientos impositivos", "Facturas electrónicas", "Retenciones"]
-  },
-  {
-    id: "social",
-    icon: "📱",
-    label: "Instagram/Facebook",
-    description: "Redes sociales",
-    status: "pendiente",
-    tasks: ["Mensajes DM", "Pedidos por redes", "Detección reclamos"]
-  },
-  {
-    id: "telegram",
-    icon: "✈️",
-    label: "Telegram",
-    description: "Bot de pedidos",
-    status: "pendiente",
-    tasks: ["Recibir pedidos", "Consultas de clientes"]
-  },
-  {
-    id: "delivery",
-    icon: "🛵",
-    label: "Rappi/PedidosYa",
-    description: "Pedidos delivery",
-    status: "pendiente",
-    tasks: ["Nuevos pedidos", "Cancelaciones", "Métricas delivery"]
-  },
-  {
-    id: "expiry",
-    icon: "⏰",
-    label: "Vencimientos",
-    description: "Productos perecederos",
-    status: "pendiente",
-    tasks: ["Alertas vencimiento", "Liquidación automática"]
-  },
-  {
-    id: "competition",
-    icon: "🏪",
-    label: "Competencia",
-    description: "Análisis de precios",
-    status: "pendiente",
-    tasks: ["Comparar precios", "Detectar oportunidades"]
-  },
-  {
-    id: "demand",
-    icon: "📈",
-    label: "Predicción demanda",
-    description: "ML forecasting",
-    status: "pendiente",
-    tasks: ["Pronóstico semanal", "Alertas quiebre stock"]
-  },
-  {
-    id: "reports",
-    icon: "📄",
-    label: "Reportes PDF",
-    description: "Resúmenes exportables",
-    status: "pendiente",
-    tasks: ["Reporte semanal", "Reporte mensual", "Reporte personalizado"]
-  }
-];
+const PREVIEW_COUNT = 5;
+
+// Sort: activos first, then pendientes
+const sortedAutomations = [...AUTOMATIONS].sort((a, b) =>
+  a.status === 'activo' && b.status !== 'activo' ? -1 :
+  b.status === 'activo' && a.status !== 'activo' ? 1 : 0
+);
+const previewAutomations = sortedAutomations.slice(0, PREVIEW_COUNT);
+const remainingCount = AUTOMATIONS.length - PREVIEW_COUNT;
 
 export default function LeftSidebar({
   businessId,
   currentConversation,
   onNewChat,
   onSelectConversation,
+  onOpenAutomatizaciones,
   collapsed,
   onToggle,
   style
@@ -302,8 +143,8 @@ export default function LeftSidebar({
         </button>
 
         {automationsExpanded && (
-          <div className="space-y-1.5 animate-slide-up max-h-[40vh] overflow-y-auto pr-1">
-            {AUTOMATIONS.map((item) => (
+          <div className="space-y-1.5 animate-slide-up">
+            {previewAutomations.map((item) => (
               <div
                 key={item.id}
                 className="p-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-bg-tertiary transition-colors cursor-default"
@@ -333,6 +174,15 @@ export default function LeftSidebar({
                 </div>
               </div>
             ))}
+
+            {/* Link to full automations page */}
+            <button
+              onClick={onOpenAutomatizaciones}
+              className="w-full py-2 px-3 rounded-lg text-xs font-medium text-brand-500 hover:text-brand-600 hover:bg-bg-tertiary transition-colors text-left flex items-center gap-1.5"
+            >
+              <span>🔗</span>
+              <span>Más automatizaciones... ({remainingCount} más)</span>
+            </button>
           </div>
         )}
       </div>

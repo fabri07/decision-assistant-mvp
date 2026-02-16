@@ -5,7 +5,6 @@ export default function RightSidebar({
   periodicStatus,
   onStartPeriodic,
   onCategorySelect,
-  onOpenIntegraciones,
   hasWeeklyReminder,
   hasMonthlyReminder,
   loading,
@@ -67,19 +66,6 @@ export default function RightSidebar({
           layout="vertical"
         />
       </div>
-
-      {/* Integraciones Link */}
-      {onOpenIntegraciones && (
-        <div className="mt-6">
-          <button
-            onClick={onOpenIntegraciones}
-            className="w-full py-2.5 px-4 rounded-xl border border-border-light dark:border-border-dark hover:bg-bg-tertiary transition-colors flex items-center justify-center gap-2 text-sm font-medium"
-          >
-            <span>🔗</span>
-            <span>Gestionar integraciones</span>
-          </button>
-        </div>
-      )}
 
       {/* Toggle button for mobile */}
       <button

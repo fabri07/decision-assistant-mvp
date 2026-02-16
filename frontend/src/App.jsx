@@ -5,7 +5,7 @@ import Registro from "./pages/Registro.jsx";
 import Verificacion from "./pages/Verificacion.jsx";
 import LoginSecure from "./pages/LoginSecure.jsx";
 import Chat from "./pages/Chat.jsx";
-import Integraciones from "./pages/Integraciones.jsx";
+import AutomatizacionesPage from "./pages/AutomatizacionesPage.jsx";
 import { getStoredUser, logout as apiLogout } from "./api/client";
 
 const STEPS = {
@@ -14,7 +14,7 @@ const STEPS = {
   registro: "registro",
   verificacion: "verificacion",
   chat: "chat",
-  integraciones: "integraciones"
+  automatizaciones: "automatizaciones"
 };
 
 function AppContent() {
@@ -111,12 +111,12 @@ function AppContent() {
           userId={user.id}
           businessId={user.business_id}
           onBack={handleLogout}
-          onOpenIntegraciones={() => setStep(STEPS.integraciones)}
+          onOpenAutomatizaciones={() => setStep(STEPS.automatizaciones)}
         />
       )}
 
-      {step === STEPS.integraciones && user && (
-        <Integraciones
+      {step === STEPS.automatizaciones && user && (
+        <AutomatizacionesPage
           businessId={user.business_id}
           userId={user.id}
           onBack={() => setStep(STEPS.chat)}
