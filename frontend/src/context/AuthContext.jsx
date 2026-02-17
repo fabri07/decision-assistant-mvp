@@ -1,8 +1,9 @@
 /**
  * AuthContext - Estado global de autenticación.
+ * Fuente única de verdad para user, login y logout.
  */
-import { createContext, useContext, useState, useEffect } from "react";
-import { getStoredUser, clearTokens, getAccessToken } from "../api/client";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { getStoredUser, clearTokens, getAccessToken, logout as apiLogout } from "../api/client";
 
 const AuthContext = createContext(null);
 
@@ -21,14 +22,14 @@ export function AuthProvider({ children }) {
         setLoading(false);
     }, []);
 
-    const login = (userData) => {
+    const login = useCallback((userData) => {
         setUser(userData);
-    };
+    }, []);
 
-    const logout = () => {
-        clearTokens();
+    const logout = useCallback(async () => {
+        await apiLogout();
         setUser(null);
-    };
+    }, []);
 
     const value = {
         user,

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client.js";
+import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "../components/ThemeToggle";
 import FileUploadButton from "../components/FileUploadButton";
 import EconomicWidget from "../components/EconomicWidget";
@@ -7,7 +9,11 @@ import PeriodicAnalysisPanel from "../components/PeriodicAnalysisPanel";
 import LeftSidebar from "../components/LeftSidebar";
 import RightSidebar from "../components/RightSidebar";
 
-export default function Chat({ userId, businessId, onBack, onOpenAutomatizaciones }) {
+export default function Chat() {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const userId = user?.id;
+  const businessId = user?.business_id;
   const [messages, setMessages] = useState([
     {
       sender: "agent",
@@ -360,7 +366,7 @@ export default function Chat({ userId, businessId, onBack, onOpenAutomatizacione
             currentConversation={currentConversation}
             onNewChat={handleNewChat}
             onSelectConversation={setCurrentConversation}
-            onOpenAutomatizaciones={onOpenAutomatizaciones}
+            onOpenAutomatizaciones={() => navigate("/automatizaciones")}
             collapsed={leftSidebarCollapsed}
             onToggle={() => setLeftSidebarCollapsed(!leftSidebarCollapsed)}
             style={{ width: `${leftWidth}px` }}
@@ -395,7 +401,7 @@ export default function Chat({ userId, businessId, onBack, onOpenAutomatizacione
 
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <button onClick={onBack} className="text-sm px-3 py-1.5 hover:bg-bg-secondary rounded-lg transition-colors">
+            <button onClick={async () => { await logout(); navigate("/"); }} className="text-sm px-3 py-1.5 hover:bg-bg-secondary rounded-lg transition-colors">
               Salir
             </button>
 

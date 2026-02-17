@@ -1,6 +1,11 @@
+import os
 import secrets
+import warnings
 from functools import lru_cache
 from typing import List, Optional
+
+# Default only used in dev/test; production MUST set JWT_SECRET_KEY env var
+_JWT_DEV_DEFAULT = secrets.token_urlsafe(32)
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,7 +26,7 @@ try:
         cors_origins: str = "http://localhost:5173"
 
         # JWT
-        jwt_secret_key: str = secrets.token_urlsafe(32)
+        jwt_secret_key: str = _JWT_DEV_DEFAULT
         jwt_algorithm: str = "HS256"
         access_token_expire_minutes: int = 15
         refresh_token_expire_days: int = 30
@@ -52,8 +57,14 @@ try:
         claude_excel_api_url: Optional[str] = None
         claude_excel_api_key: Optional[str] = None
 
-        # OpenAI Whisper (Speech-to-Text)
+        # OpenAI (Chat + Whisper)
         openai_api_key: Optional[str] = None
+        openai_model: str = "gpt-4o-mini"
+        openai_max_tokens: int = 1024
+        openai_timeout: int = 12
+
+        # Schema
+        auto_create_schema: bool = False
 
         @property
         def cors_origins_list(self) -> List[str]:
@@ -62,6 +73,20 @@ try:
         @property
         def is_production(self) -> bool:
             return self.environment == "production"
+
+        def validate_production(self) -> None:
+            """Fail fast if critical secrets are missing in production."""
+            if self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+                raise RuntimeError(
+                    "JWT_SECRET_KEY env var is required in production. "
+                    "Set it to a stable, random secret."
+                )
+            if not self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+                warnings.warn(
+                    "JWT_SECRET_KEY not set — using random default. "
+                    "Tokens will be invalidated on restart.",
+                    stacklevel=2,
+                )
 
 except ImportError:
     from pydantic import BaseModel
@@ -73,7 +98,7 @@ except ImportError:
         log_level: str = "INFO"
         database_url: str = "sqlite:///dev.db"
         cors_origins: str = "http://localhost:5173"
-        jwt_secret_key: str = secrets.token_urlsafe(32)
+        jwt_secret_key: str = _JWT_DEV_DEFAULT
         jwt_algorithm: str = "HS256"
         access_token_expire_minutes: int = 15
         refresh_token_expire_days: int = 30
@@ -92,6 +117,10 @@ except ImportError:
         claude_excel_api_url: Optional[str] = None
         claude_excel_api_key: Optional[str] = None
         openai_api_key: Optional[str] = None
+        openai_model: str = "gpt-4o-mini"
+        openai_max_tokens: int = 1024
+        openai_timeout: int = 12
+        auto_create_schema: bool = False
 
         @property
         def cors_origins_list(self) -> List[str]:
@@ -101,7 +130,22 @@ except ImportError:
         def is_production(self) -> bool:
             return self.environment == "production"
 
+        def validate_production(self) -> None:
+            if self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+                raise RuntimeError(
+                    "JWT_SECRET_KEY env var is required in production. "
+                    "Set it to a stable, random secret."
+                )
+            if not self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+                warnings.warn(
+                    "JWT_SECRET_KEY not set — using random default. "
+                    "Tokens will be invalidated on restart.",
+                    stacklevel=2,
+                )
+
 
 @lru_cache()
 def get_settings() -> Settings:
-    return Settings()
+    s = Settings()
+    s.validate_production()
+    return s

@@ -2,9 +2,11 @@
  * Página de Registro con validación de contraseña en tiempo real.
  */
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { registro } from "../api/client";
 
-export default function Registro({ onRegistroExitoso, onBackToLogin }) {
+export default function Registro() {
+    const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [passwordStrength, setPasswordStrength] = useState(0);
@@ -48,12 +50,14 @@ export default function Registro({ onRegistroExitoso, onBackToLogin }) {
 
         try {
             const result = await registro(formData);
-            onRegistroExitoso(
-                result.user_id,
-                formData.email,
-                result.requiere_verificacion_email,
-                result.requiere_verificacion_telefono
-            );
+            navigate("/verificacion", {
+                state: {
+                    userId: result.user_id,
+                    email: formData.email,
+                    requiereEmail: result.requiere_verificacion_email,
+                    requierePhone: result.requiere_verificacion_telefono,
+                },
+            });
         } catch (err) {
             setError(err.message);
         } finally {
@@ -228,7 +232,7 @@ export default function Registro({ onRegistroExitoso, onBackToLogin }) {
                         ¿Ya tenés cuenta?{" "}
                         <button
                             type="button"
-                            onClick={onBackToLogin}
+                            onClick={() => navigate("/login")}
                             className="text-blue-400 hover:text-blue-300 font-medium"
                         >
                             Iniciá sesión

@@ -2,9 +2,26 @@
  * Página de Verificación de email y teléfono.
  */
 import { useState, useEffect, useRef } from "react";
+import { useLocation, useNavigate, Navigate } from "react-router-dom";
 import { verificarCodigo, reenviarCodigo } from "../api/client";
 
-export default function Verificacion({ userId, email, requiereEmail = true, requierePhone = true, onVerificacionCompleta, onBackToRegistro }) {
+export default function Verificacion() {
+    const location = useLocation();
+    const navigate = useNavigate();
+
+    // Read state from route navigation (passed by Registro)
+    const {
+        userId,
+        email,
+        requiereEmail = true,
+        requierePhone = true,
+    } = location.state || {};
+
+    // If no state (direct URL access), redirect to registro
+    if (!userId) {
+        return <Navigate to="/registro" replace />;
+    }
+
     const [emailVerificado, setEmailVerificado] = useState(!requiereEmail);
     const [telefonoVerificado, setTelefonoVerificado] = useState(!requierePhone);
     const [loading, setLoading] = useState(false);
@@ -89,7 +106,7 @@ export default function Verificacion({ userId, email, requiereEmail = true, requ
             // Si completó ambas verificaciones
             if (result.registro_completo) {
                 setTimeout(() => {
-                    onVerificacionCompleta();
+                    navigate("/login");
                 }, 1500);
             }
         } catch (err) {
@@ -214,7 +231,7 @@ export default function Verificacion({ userId, email, requiereEmail = true, requ
                 {/* Back button */}
                 <div className="text-center mt-6">
                     <button
-                        onClick={onBackToRegistro}
+                        onClick={() => navigate("/registro")}
                         className="text-slate-400 hover:text-white text-sm"
                     >
                         ← Volver al registro

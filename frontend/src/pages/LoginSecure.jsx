@@ -2,9 +2,13 @@
  * Página de Login seguro con email y contraseña.
  */
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { login as apiLogin } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 
-export default function LoginSecure({ onLogin, onGoToRegistro }) {
+export default function LoginSecure() {
+    const navigate = useNavigate();
+    const { login } = useAuth();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
@@ -20,7 +24,8 @@ export default function LoginSecure({ onLogin, onGoToRegistro }) {
 
         try {
             const result = await apiLogin(formData.email, formData.password);
-            onLogin(result.user);
+            login(result.user);
+            navigate("/chat");
         } catch (err) {
             setError(err.message);
         } finally {
@@ -95,7 +100,7 @@ export default function LoginSecure({ onLogin, onGoToRegistro }) {
                         ¿No tenés cuenta?{" "}
                         <button
                             type="button"
-                            onClick={onGoToRegistro}
+                            onClick={() => navigate("/registro")}
                             className="text-blue-400 hover:text-blue-300 font-medium"
                         >
                             Registrate

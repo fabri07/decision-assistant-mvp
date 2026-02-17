@@ -10,8 +10,9 @@ import app.models  # noqa: F401 - register models
 
 settings = get_settings()
 
-# En desarrollo sin Alembic, crear tablas automaticamente
-if not settings.is_production:
+# Solo crear tablas automáticamente si se habilita explícitamente (AUTO_CREATE_SCHEMA=true).
+# En producción y dev, preferir Alembic para control de migraciones.
+if settings.auto_create_schema:
     Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title=settings.app_name)

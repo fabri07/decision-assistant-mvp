@@ -178,54 +178,70 @@ def registrar_usuario(
         phone=telefono_normalizado,
         password_hash=password_hash,
         name=data.nombre,
-        email_verified=(data.metodo_verificacion == "phone"),  # Si solo usa phone, email ya está "verificado"
-        phone_verified=(data.metodo_verificacion == "email"),  # Si solo usa email, phone ya está "verificado"
+        email_verified=(data.metodo_verificacion == "phone"),
+        phone_verified=(data.metodo_verificacion == "email"),
     )
     db.add(user)
-    db.commit()
-    db.refresh(user)
-    
-    # 9. Generar y enviar códigos según método elegido
+    db.flush()  # Assign user.id without committing
+
+    # 9. Generar códigos de verificación en la misma transacción
     expires_at = datetime.utcnow() + timedelta(minutes=settings.verification_code_expire_minutes)
     requiere_email = data.metodo_verificacion in ("email", "both")
     requiere_phone = data.metodo_verificacion in ("phone", "both")
 
-    # Enviar código de email
+    codigo_email = None
+    codigo_sms = None
+
     if requiere_email:
         codigo_email = generar_codigo_verificacion(6)
-        code_email = VerificationCode(
+        db.add(VerificationCode(
             user_id=user.id,
             type="email",
             code=codigo_email,
             expires_at=expires_at,
             ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent"),
-        )
-        db.add(code_email)
-        db.commit()
+        ))
 
-        email_service = get_email_service()
-        email_service.enviar_codigo_verificacion(data.email, codigo_email, data.nombre)
-
-    # Enviar código de SMS
     if requiere_phone:
         codigo_sms = generar_codigo_verificacion(6)
-        code_sms = VerificationCode(
+        db.add(VerificationCode(
             user_id=user.id,
             type="phone",
             code=codigo_sms,
             expires_at=expires_at,
             ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent"),
-        )
-        db.add(code_sms)
-        db.commit()
+        ))
 
-        sms_service = get_sms_service()
-        sms_service.enviar_codigo_verificacion(telefono_normalizado, codigo_sms)
+    # 10. Log de registro (dentro de la misma transacción)
+    log = AuthLog(
+        user_id=user.id,
+        event_type="registro",
+        success=True,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    db.add(log)
 
-    # 10. Log de registro
-    log_auth_event(db, user.id, "registro", True, request)
+    # Single commit: user + verification codes + log
+    db.commit()
+    db.refresh(user)
+
+    # 11. Enviar notificaciones DESPUÉS del commit (best-effort, no rompe registro)
+    if codigo_email:
+        try:
+            email_service = get_email_service()
+            email_service.enviar_codigo_verificacion(data.email, codigo_email, data.nombre)
+        except Exception:
+            pass  # El código ya está persistido; el usuario puede pedir reenvío
+
+    if codigo_sms:
+        try:
+            sms_service = get_sms_service()
+            sms_service.enviar_codigo_verificacion(telefono_normalizado, codigo_sms)
+        except Exception:
+            pass  # Ídem: reenvío disponible
 
     # Mensaje personalizado según método
     if data.metodo_verificacion == "email":

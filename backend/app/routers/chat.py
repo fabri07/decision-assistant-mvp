@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Depends
+import logging
+import time
+from collections import defaultdict
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import Optional, List
 
@@ -6,7 +10,28 @@ from app import crud, schemas
 from app.database import get_db
 from app.services.decision_engine import decision_engine
 from app.services.llm import build_agent_message
+from app.services.openai_chat_service import generate_chat_response
 from app.models import NLPPrediction
+
+logger = logging.getLogger(__name__)
+
+# Rate limiting simple en memoria: máx 30 mensajes por usuario por minuto
+_rate_limits: dict = defaultdict(list)
+RATE_LIMIT_MAX = 30
+RATE_LIMIT_WINDOW = 60  # segundos
+
+
+def _check_rate_limit(user_id: str) -> None:
+    now = time.time()
+    timestamps = _rate_limits[user_id]
+    # Limpiar timestamps viejos
+    _rate_limits[user_id] = [t for t in timestamps if now - t < RATE_LIMIT_WINDOW]
+    if len(_rate_limits[user_id]) >= RATE_LIMIT_MAX:
+        raise HTTPException(
+            status_code=429,
+            detail="Demasiados mensajes. Esperá un momento antes de enviar otro."
+        )
+    _rate_limits[user_id].append(now)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -56,6 +81,8 @@ def get_top_categories(all_scores: dict, limit: int = 4) -> List[dict]:
 
 @router.post("", response_model=schemas.ChatResponse)
 def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
+    _check_rate_limit(payload.user_id)
+
     conversation_id = payload.conversation_id
     conversation_title = None
     if not conversation_id:
@@ -167,7 +194,31 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         payload.message,
         forced_category=payload.category_hint,
     )
-    agent_message = build_agent_message(decision_payload)
+
+    # Cargar historial de conversación para OpenAI
+    conversation_history = []
+    if conversation_id:
+        prev_messages = crud.get_conversation_messages(db, conversation_id)
+        conversation_history = [
+            {"role": m.role, "content": m.content}
+            for m in prev_messages
+        ]
+
+    # Generar respuesta con OpenAI (fallback a local si falla)
+    llm_result = generate_chat_response(
+        conversation_history=conversation_history,
+        context=context,
+        decision_payload=decision_payload,
+        user_message=payload.message,
+    )
+    agent_message = llm_result["message"]
+
+    logger.info(
+        "Chat response: source=%s tokens=%s latency=%dms",
+        llm_result["source"],
+        llm_result.get("tokens_used"),
+        llm_result.get("latency_ms", 0),
+    )
 
     decision = None
     if not decision_payload.get("missing_data"):
@@ -191,10 +242,10 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         )
 
     crud.create_message(
-        db, 
-        payload.business_id, 
-        payload.channel, 
-        "assistant", 
+        db,
+        payload.business_id,
+        payload.channel,
+        "assistant",
         agent_message,
         conversation_id=conversation_id
     )

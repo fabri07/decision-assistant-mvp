@@ -1,6 +1,8 @@
+import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
 
-export default function Welcome({ onStart }) {
+export default function Welcome() {
+  const navigate = useNavigate();
   return (
     <main className="relative min-h-screen flex items-center justify-center overflow-hidden px-6">
       {/* Theme toggle in corner */}
@@ -40,7 +42,7 @@ export default function Welcome({ onStart }) {
         {/* CTA Button */}
         <div className="flex flex-col items-center gap-4">
           <button
-            onClick={onStart}
+            onClick={() => navigate("/login")}
             className="btn-primary text-lg px-12 py-4 shadow-soft-lg hover:shadow-brand transition-all duration-200"
           >
             Empezar

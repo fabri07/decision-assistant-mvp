@@ -1,9 +1,15 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client.js";
+import { useAuth } from "../context/AuthContext";
 import { AUTOMATIONS } from "../data/automations.js";
 import ServiceCard from "../components/ServiceCard.jsx";
 
-export default function AutomatizacionesPage({ businessId, userId, onBack }) {
+export default function AutomatizacionesPage() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const businessId = user?.business_id;
+  const userId = user?.id;
   const [integrations, setIntegrations] = useState([]);
   const [webProfiles, setWebProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -95,7 +101,7 @@ export default function AutomatizacionesPage({ businessId, userId, onBack }) {
       <div className="border-b border-border-light dark:border-border-dark bg-bg-secondary">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <button onClick={onBack} className="text-sm text-brand-500 hover:text-brand-600 transition-colors">
+            <button onClick={() => navigate("/chat")} className="text-sm text-brand-500 hover:text-brand-600 transition-colors">
               &larr; Volver al chat
             </button>
             <h1 className="text-lg font-semibold">Automatizaciones e Integraciones</h1>
