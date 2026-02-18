@@ -144,13 +144,46 @@ export async function reenviarCodigo(userId, type) {
   });
 }
 
-export async function login(email, password) {
-  const data = await apiRequest("/auth/login", {
+export async function loginStep1(email, password) {
+  return apiRequest("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
+}
+
+export async function loginVerify(userId, codigo) {
+  const data = await apiRequest("/auth/login-verify", {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId, codigo }),
+  });
   setTokens(data.access_token, data.refresh_token, data.user);
   return data;
+}
+
+export async function loginReenviarCodigo(userId) {
+  return apiRequest("/auth/login-reenviar", {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId, type: "login" }),
+  });
+}
+
+export async function logUxEvent(eventName, payload = {}) {
+  try {
+    return await apiRequest("/auth/ux-event", {
+      method: "POST",
+      body: JSON.stringify({
+        event_name: eventName,
+        ...payload,
+      }),
+    });
+  } catch {
+    return null;
+  }
+}
+
+// Backward compat alias
+export async function login(email, password) {
+  return loginStep1(email, password);
 }
 
 export async function logout() {

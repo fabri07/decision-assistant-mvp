@@ -1,113 +1,237 @@
-/**
- * Página de Login seguro con email y contraseña.
- */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { login as apiLogin } from "../api/client";
+import { logUxEvent, loginReenviarCodigo, loginStep1, loginVerify } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { Alert } from "../components/ui/alert";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
 
 export default function LoginSecure() {
-    const navigate = useNavigate();
-    const { login } = useAuth();
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const { login } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [step, setStep] = useState(1);
+  const [userId, setUserId] = useState(null);
+  const [userEmail, setUserEmail] = useState("");
+  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [codigo, setCodigo] = useState(["", "", "", "", "", ""]);
+  const [canResend, setCanResend] = useState(true);
+  const [countdown, setCountdown] = useState(0);
+  const codeRefs = useRef([]);
 
-    const [formData, setFormData] = useState({
-        email: "",
-        password: "",
-    });
+  useEffect(() => {
+    logUxEvent("login_view", { screen: "login", step: "credentials" });
+  }, []);
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setLoading(true);
-        setError("");
+  useEffect(() => {
+    if (countdown <= 0) {
+      setCanResend(true);
+      return;
+    }
+    const timer = setTimeout(() => setCountdown((v) => v - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
 
-        try {
-            const result = await apiLogin(formData.email, formData.password);
-            login(result.user);
-            navigate("/chat");
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
+  const handleSubmitCredentials = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setSuccessMessage("");
+    logUxEvent("login_submit", { screen: "login", step: "credentials", metadata: { email: formData.email } });
 
-    return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
-            <div className="w-full max-w-md">
-                {/* Logo */}
-                <div className="text-center mb-8">
-                    <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center mb-4">
-                        <span className="text-3xl">🔐</span>
-                    </div>
-                    <h1 className="text-2xl font-bold text-white">Iniciar sesión</h1>
-                    <p className="text-slate-400 mt-2">Bienvenido/a de vuelta</p>
+    try {
+      const result = await loginStep1(formData.email, formData.password);
+      setUserId(result.user_id);
+      setUserEmail(result.email);
+      setStep(2);
+      setSuccessMessage(result.mensaje || "Codigo enviado");
+      logUxEvent("login_code_sent", { user_id: result.user_id, screen: "login", step: "otp" });
+      setTimeout(() => codeRefs.current[0]?.focus(), 50);
+    } catch (err) {
+      const message = err.message || "No se pudo iniciar sesion";
+      setError(message);
+      logUxEvent("login_error", { screen: "login", step: "credentials", metadata: { error: message } });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyCode = async () => {
+    const otp = codigo.join("");
+    if (otp.length !== 6 || !userId) return;
+
+    setLoading(true);
+    setError("");
+    setSuccessMessage("");
+    logUxEvent("login_otp_submit", { user_id: userId, screen: "login", step: "otp" });
+
+    try {
+      const result = await loginVerify(userId, otp);
+      login(result.user);
+      logUxEvent("login_success", { user_id: userId, screen: "login", step: "done" });
+      navigate("/chat");
+    } catch (err) {
+      const message = err.message || "Codigo OTP invalido";
+      setError(message);
+      setCodigo(["", "", "", "", "", ""]);
+      codeRefs.current[0]?.focus();
+      logUxEvent("login_otp_error", { user_id: userId, screen: "login", step: "otp", metadata: { error: message } });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!userId || !canResend) return;
+    setCanResend(false);
+    setCountdown(60);
+    setError("");
+    logUxEvent("login_otp_resend_submit", { user_id: userId, screen: "login", step: "otp" });
+
+    try {
+      await loginReenviarCodigo(userId);
+      setSuccessMessage("Codigo reenviado");
+      logUxEvent("login_otp_resend_success", { user_id: userId, screen: "login", step: "otp" });
+    } catch (err) {
+      const message = err.message || "No se pudo reenviar el codigo";
+      setError(message);
+      setCanResend(true);
+      setCountdown(0);
+      logUxEvent("login_otp_resend_error", { user_id: userId, screen: "login", step: "otp", metadata: { error: message } });
+    }
+  };
+
+  const handleCodeChange = (index, value) => {
+    if (!/^\d*$/.test(value)) return;
+    const next = [...codigo];
+    next[index] = value.slice(-1);
+    setCodigo(next);
+    if (value && index < 5) codeRefs.current[index + 1]?.focus();
+  };
+
+  const handleCodeKeyDown = (index, e) => {
+    if (e.key === "Backspace" && !e.currentTarget.value && index > 0) {
+      codeRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleCodePaste = (e) => {
+    e.preventDefault();
+    const clean = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    const next = clean.split("");
+    while (next.length < 6) next.push("");
+    setCodigo(next);
+  };
+
+  useEffect(() => {
+    if (step === 2 && codigo.join("").length === 6 && !loading) {
+      handleVerifyCode();
+    }
+  }, [codigo, step]);
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
+      <div className="w-full max-w-md">
+        <Card className="bg-slate-800/60 border-slate-700/60">
+          <CardHeader>
+            <CardTitle>{step === 1 ? "Iniciar sesion" : "Verificacion OTP"}</CardTitle>
+            <CardDescription>
+              {step === 1 ? "Ingresa tus credenciales" : `Enviamos un codigo a ${userEmail}`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {error && <Alert variant="destructive">{error}</Alert>}
+            {successMessage && !error && <Alert variant="success">{successMessage}</Alert>}
+
+            {step === 1 ? (
+              <form className="space-y-4" onSubmit={handleSubmitCredentials}>
+                <div>
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
+                    required
+                    placeholder="juan@ejemplo.com"
+                    className="mt-1 bg-slate-700/60 border-slate-600 text-white"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="password">Contrasena</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={formData.password}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
+                    required
+                    placeholder="Tu contrasena"
+                    className="mt-1 bg-slate-700/60 border-slate-600 text-white"
+                  />
+                </div>
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading ? "Verificando..." : "Continuar"}
+                </Button>
+                <div className="text-center text-sm text-slate-400">
+                  No tenes cuenta?{" "}
+                  <button type="button" className="text-brand-400 hover:text-brand-300" onClick={() => navigate("/registro")}>
+                    Registrate
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex gap-2 justify-center">
+                  {codigo.map((digit, index) => (
+                    <Input
+                      key={index}
+                      ref={(el) => {
+                        codeRefs.current[index] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={1}
+                      autoFocus={index === 0}
+                      value={digit}
+                      onChange={(e) => handleCodeChange(index, e.target.value)}
+                      onKeyDown={(e) => handleCodeKeyDown(index, e)}
+                      onPaste={handleCodePaste}
+                      className="w-12 h-14 text-center text-xl font-bold bg-slate-700/60 border-slate-600 text-white"
+                    />
+                  ))}
                 </div>
 
-                {/* Form */}
-                <form onSubmit={handleSubmit} className="bg-slate-800/50 backdrop-blur-xl rounded-2xl p-6 border border-slate-700/50 space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-slate-300 mb-1">
-                            Email
-                        </label>
-                        <input
-                            type="email"
-                            value={formData.email}
-                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            required
-                            placeholder="juan@ejemplo.com"
-                            className="w-full px-4 py-3 rounded-xl bg-slate-700/50 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                        />
-                    </div>
+                <Button className="w-full" disabled={loading || codigo.join("").length !== 6} onClick={handleVerifyCode}>
+                  {loading ? "Verificando..." : "Verificar codigo"}
+                </Button>
 
-                    <div>
-                        <label className="block text-sm font-medium text-slate-300 mb-1">
-                            Contraseña
-                        </label>
-                        <input
-                            type="password"
-                            value={formData.password}
-                            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                            required
-                            placeholder="Tu contraseña"
-                            className="w-full px-4 py-3 rounded-xl bg-slate-700/50 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                        />
-                    </div>
-
-                    {error && (
-                        <div className="p-3 rounded-xl bg-red-500/20 border border-red-500/50 text-red-300 text-sm">
-                            {error}
-                        </div>
-                    )}
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full py-3 rounded-xl bg-gradient-to-r from-blue-500 to-purple-600 text-white font-semibold hover:from-blue-600 hover:to-purple-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {loading ? (
-                            <span className="flex items-center justify-center gap-2">
-                                <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                Ingresando...
-                            </span>
-                        ) : (
-                            "Iniciar sesión"
-                        )}
-                    </button>
-
-                    <div className="text-center text-sm text-slate-400 pt-2">
-                        ¿No tenés cuenta?{" "}
-                        <button
-                            type="button"
-                            onClick={() => navigate("/registro")}
-                            className="text-blue-400 hover:text-blue-300 font-medium"
-                        >
-                            Registrate
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    );
+                <div className="flex items-center justify-between text-sm">
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setStep(1);
+                      setError("");
+                      setSuccessMessage("");
+                      setCodigo(["", "", "", "", "", ""]);
+                      logUxEvent("login_otp_back", { user_id: userId, screen: "login", step: "otp" });
+                    }}
+                  >
+                    Volver
+                  </Button>
+                  <Button variant="outline" onClick={handleResend} disabled={!canResend}>
+                    {canResend ? "Reenviar codigo" : `Reenviar en ${countdown}s`}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
 }
+

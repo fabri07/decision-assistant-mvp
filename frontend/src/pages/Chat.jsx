@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client.js";
 import { useAuth } from "../context/AuthContext";
@@ -459,10 +460,12 @@ export default function Chat() {
             </div>
           )}
         {messages.map((message, index) => (
-          <div
+          <motion.div
             key={`${message.sender}-${index}`}
-            className={`flex ${message.sender === "user" ? "justify-end" : "justify-start"} animate-slide-up`}
-            style={{ animationDelay: `${index * 50}ms` }}
+            className={`flex ${message.sender === "user" ? "justify-end" : "justify-start"}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: index * 0.03, duration: 0.28 }}
           >
             <div className={message.sender === "user" ? "message-user" : "message-agent"}>
               {message.content}
@@ -477,7 +480,7 @@ export default function Chat() {
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         ))}
 
         {loading && (

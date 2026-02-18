@@ -195,6 +195,13 @@ def chat(payload: schemas.ChatRequest, db: Session = Depends(get_db)):
         forced_category=payload.category_hint,
     )
 
+    # Enriquecer contexto con datos económicos para OpenAI
+    try:
+        from app.services.external_data import enrich_context_with_external_data
+        context = enrich_context_with_external_data(context)
+    except Exception:
+        pass
+
     # Cargar historial de conversación para OpenAI
     conversation_history = []
     if conversation_id:

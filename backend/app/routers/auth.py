@@ -62,6 +62,18 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class LoginStep1Response(BaseModel):
+    user_id: str
+    email: str
+    mensaje: str
+    requiere_codigo: bool = True
+
+
+class LoginVerifyRequest(BaseModel):
+    user_id: str
+    codigo: str
+
+
 class LoginResponse(BaseModel):
     access_token: str
     refresh_token: str
@@ -76,6 +88,14 @@ class RefreshRequest(BaseModel):
 class RefreshResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class UXEventRequest(BaseModel):
+    event_name: str
+    user_id: Optional[str] = None
+    screen: Optional[str] = None
+    step: Optional[str] = None
+    metadata: Optional[dict] = None
 
 
 # =============================================================================
@@ -389,27 +409,26 @@ def reenviar_codigo(
     }
 
 
-@router.post("/login", response_model=LoginResponse)
+@router.post("/login", response_model=LoginStep1Response)
 def login(
     data: LoginRequest,
     request: Request,
     db: Session = Depends(get_db)
 ):
     """
-    Login con email y contraseña.
-    Retorna access token y refresh token.
+    Login paso 1: valida email + contraseña, envía código de verificación por email.
     """
-    
+
     # Buscar usuario
     user = db.query(User).filter(
         User.email == data.email.lower(),
         User.deleted_at.is_(None)
     ).first()
-    
+
     if not user:
         log_auth_event(db, None, "login", False, request, {"email": data.email, "razon": "usuario_no_existe"})
         raise HTTPException(status_code=401, detail="Email o contraseña incorrectos")
-    
+
     # Verificar si cuenta está bloqueada
     if user.locked_until and datetime.utcnow() < user.locked_until:
         tiempo_restante = int((user.locked_until - datetime.utcnow()).total_seconds() / 60)
@@ -417,53 +436,119 @@ def login(
             status_code=403,
             detail=f"Cuenta bloqueada por seguridad. Intentá de nuevo en {tiempo_restante} minutos."
         )
-    
+
     # Verificar contraseña
     if not PasswordService.verify_password(data.password, user.password_hash):
-        # Incrementar intentos fallidos
         user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
         intentos = user.failed_login_attempts
-        
-        # Si llega al límite, bloquear
+
         if intentos >= settings.max_login_attempts:
             user.locked_until = datetime.utcnow() + timedelta(minutes=settings.lockout_minutes)
             log_auth_event(db, user.id, "account_locked", True, request)
-            
-            # Enviar alerta de seguridad si tiene teléfono verificado
+
             if user.phone_verified and user.phone:
-                sms_service = get_sms_service()
-                sms_service.enviar_alerta_seguridad(
-                    user.phone,
-                    "Cuenta bloqueada por múltiples intentos de login fallidos"
-                )
-        
+                try:
+                    sms_service = get_sms_service()
+                    sms_service.enviar_alerta_seguridad(
+                        user.phone,
+                        "Cuenta bloqueada por múltiples intentos de login fallidos"
+                    )
+                except Exception:
+                    pass
+
         db.commit()
-        
+
         log_auth_event(db, user.id, "login", False, request, {"razon": "password_incorrecta", "intentos": intentos})
-        
+
         restantes = settings.max_login_attempts - intentos
         raise HTTPException(
             status_code=401,
             detail=f"Email o contraseña incorrectos. Intentos restantes: {restantes}"
         )
-    
-    # Verificar que email y teléfono estén verificados
+
+    # Verificar que email esté verificado (del registro)
     if not user.email_verified:
         raise HTTPException(status_code=403, detail="Verificá tu email antes de iniciar sesión")
-    if not user.phone_verified:
-        raise HTTPException(status_code=403, detail="Verificá tu teléfono antes de iniciar sesión")
-    
-    # Login exitoso - resetear intentos fallidos
+
+    # Credenciales válidas — generar y enviar código de login
+    codigo = generar_codigo_verificacion(6)
+    expires_at = datetime.utcnow() + timedelta(minutes=settings.verification_code_expire_minutes)
+
+    db.add(VerificationCode(
+        user_id=user.id,
+        type="login",
+        code=codigo,
+        expires_at=expires_at,
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    ))
+
+    # Resetear intentos fallidos (password era correcta)
     user.failed_login_attempts = 0
     user.locked_until = None
+
+    log_auth_event(db, user.id, "login_code_sent", True, request)
+    db.commit()
+
+    # Enviar código por email
+    try:
+        email_service = get_email_service()
+        email_service.enviar_codigo_verificacion(user.email, codigo, user.name or "")
+    except Exception:
+        pass  # Código persistido, usuario puede pedir reenvío
+
+    return LoginStep1Response(
+        user_id=user.id,
+        email=user.email,
+        mensaje="Te enviamos un código de verificación a tu email.",
+    )
+
+
+@router.post("/login-verify", response_model=LoginResponse)
+def login_verify(
+    data: LoginVerifyRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """
+    Login paso 2: verifica código y devuelve tokens.
+    """
+
+    # Buscar código de tipo "login"
+    codigo = db.query(VerificationCode).filter(
+        VerificationCode.user_id == data.user_id,
+        VerificationCode.type == "login",
+        VerificationCode.code == data.codigo,
+        VerificationCode.used == False,
+    ).order_by(VerificationCode.created_at.desc()).first()
+
+    if not codigo:
+        log_auth_event(db, data.user_id, "login_verify", False, request, {"razon": "codigo_invalido"})
+        raise HTTPException(status_code=400, detail="Código inválido o ya usado")
+
+    if datetime.utcnow() > codigo.expires_at:
+        raise HTTPException(status_code=400, detail="Código expirado. Iniciá sesión de nuevo.")
+
+    # Marcar código como usado
+    codigo.used = True
+
+    # Obtener usuario
+    user = db.query(User).filter(
+        User.id == data.user_id,
+        User.deleted_at.is_(None)
+    ).first()
+
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Login completo
     user.last_login = datetime.utcnow()
-    
+
     # Crear tokens
     access_token = JWTService.create_access_token(user.id)
     refresh_token = JWTService.create_refresh_token()
     refresh_token_hash = JWTService.hash_refresh_token(refresh_token)
-    
-    # Guardar refresh token
+
     token = RefreshToken(
         user_id=user.id,
         token_hash=refresh_token_hash,
@@ -472,25 +557,18 @@ def login(
         user_agent=request.headers.get("user-agent"),
     )
     db.add(token)
-    
-    # Log login exitoso
+
     log_auth_event(db, user.id, "login", True, request)
-    
     db.commit()
-    
-    # Obtener business del usuario
+
+    # Obtener o crear business
     business = db.query(Business).filter(Business.owner_user_id == user.id).first()
-    
-    # Si no tiene business, crear uno por defecto
     if not business:
-        business = Business(
-            owner_user_id=user.id,
-            archetype="kiosco",
-        )
+        business = Business(owner_user_id=user.id, archetype="kiosco")
         db.add(business)
         db.commit()
         db.refresh(business)
-    
+
     return LoginResponse(
         access_token=access_token,
         refresh_token=refresh_token,
@@ -502,6 +580,60 @@ def login(
             "business_id": business.id,
         }
     )
+
+
+@router.post("/login-reenviar")
+def login_reenviar_codigo(
+    data: ReenvioCodigoRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """
+    Reenvía código de verificación para login.
+    Rate limit: máximo 3 por hora.
+    """
+    user = db.query(User).filter(
+        User.id == data.user_id,
+        User.deleted_at.is_(None)
+    ).first()
+
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Rate limit: máximo 3 por hora
+    hora_atras = datetime.utcnow() - timedelta(hours=1)
+    count = db.query(VerificationCode).filter(
+        VerificationCode.user_id == data.user_id,
+        VerificationCode.type == "login",
+        VerificationCode.created_at > hora_atras,
+    ).count()
+
+    if count >= 3:
+        raise HTTPException(
+            status_code=429,
+            detail="Demasiados intentos. Intentá de nuevo en 1 hora."
+        )
+
+    codigo = generar_codigo_verificacion(6)
+    expires_at = datetime.utcnow() + timedelta(minutes=settings.verification_code_expire_minutes)
+
+    db.add(VerificationCode(
+        user_id=user.id,
+        type="login",
+        code=codigo,
+        expires_at=expires_at,
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    ))
+    db.commit()
+
+    try:
+        email_service = get_email_service()
+        email_service.enviar_codigo_verificacion(user.email, codigo, user.name or "")
+    except Exception:
+        pass
+
+    return {"success": True, "mensaje": "Código reenviado a tu email"}
 
 
 @router.post("/refresh", response_model=RefreshResponse)
@@ -576,3 +708,27 @@ def logout(
         db.commit()
     
     return {"success": True, "mensaje": "Sesión cerrada"}
+
+
+@router.post("/ux-event")
+def ux_event(
+    data: UXEventRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """
+    Registra eventos UX del flujo de autenticacion/OTP.
+    """
+    log_auth_event(
+        db,
+        data.user_id,
+        f"ux_{data.event_name}",
+        True,
+        request,
+        details={
+            "screen": data.screen,
+            "step": data.step,
+            "metadata": data.metadata or {},
+        },
+    )
+    return {"success": True}

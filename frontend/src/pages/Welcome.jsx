@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
+import { motion } from 'framer-motion';
 
 export default function Welcome() {
   const navigate = useNavigate();
@@ -19,7 +20,12 @@ export default function Welcome() {
       </div>
 
       {/* Main content */}
-      <div className="relative z-10 text-center max-w-2xl animate-fade-in">
+      <motion.div
+        className="relative z-10 text-center max-w-2xl"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: 'easeOut' }}
+      >
         {/* Logo/Title */}
         <div className="mb-8">
           <h1 className="text-5xl md:text-6xl font-bold mb-4">
@@ -61,14 +67,16 @@ export default function Welcome() {
             { icon: '💡', label: 'Decisiones Claras' },
             { icon: '⚡', label: 'Respuestas Rápidas' }
           ].map((feature, idx) => (
-            <div
+            <motion.div
               key={idx}
-              className="card p-4 animate-slide-up"
-              style={{ animationDelay: `${idx * 100}ms` }}
+              className="card p-4"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.08, duration: 0.35 }}
             >
               <div className="text-2xl mb-2">{feature.icon}</div>
               <p className="text-xs opacity-60">{feature.label}</p>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>

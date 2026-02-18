@@ -18,16 +18,19 @@ logger = logging.getLogger(__name__)
 
 # Se inicializa lazy para no fallar si el paquete no está instalado
 _client = None
+_client_checked = False
 
 
 def _get_client():
     """Inicializa el cliente OpenAI de forma lazy."""
-    global _client
-    if _client is not None:
+    global _client, _client_checked
+    if _client_checked:
         return _client
 
     settings = get_settings()
     if not settings.openai_api_key:
+        logger.info("No OPENAI_API_KEY configured — will use local fallback")
+        _client_checked = True
         return None
 
     try:
@@ -36,12 +39,16 @@ def _get_client():
             api_key=settings.openai_api_key,
             timeout=settings.openai_timeout,
         )
+        _client_checked = True
+        logger.info("OpenAI client initialized (model=%s)", settings.openai_model)
         return _client
     except ImportError:
         logger.warning("openai package not installed — using local fallback")
+        _client_checked = True
         return None
     except Exception as e:
         logger.error("Failed to init OpenAI client: %s", e)
+        _client_checked = True
         return None
 
 
@@ -51,16 +58,19 @@ Hablás en español rioplatense, tuteo con "vos". Tono: directo, cálido, práct
 
 Reglas:
 - Respondé en 2-4 oraciones máximo, a menos que el usuario pida detalle.
-- Si el motor de decisiones generó una recomendación, incorporala naturalmente en tu respuesta.
-- Si faltan datos del negocio, pedílos de forma conversacional (no como formulario).
+- SIEMPRE respondé al tema que el usuario preguntó. Si habla de facturas, ayudá con facturas. Si habla de precios, ayudá con precios.
+- Si el motor de reglas sugiere pedir datos, hacelo de forma natural dentro de tu respuesta, no como un formulario.
+- Si el usuario te da información (productos, precios, stock), confirmá que la recibiste y preguntá qué quiere hacer con eso.
+- Si el usuario sube un archivo o menciona un archivo, reconocelo y explicá qué podés hacer con él.
 - Nunca inventés números ni datos financieros.
-- Si el usuario pregunta algo fuera de gestión de negocios, respondé brevemente y redirigí.
 - Podés usar formato simple (sin markdown complejo).
+- Sé conversacional: escuchá lo que dice el usuario y respondé a ESO, no repitas siempre el mismo pedido de datos.
+- Tenés acceso a datos macroeconómicos REALES de Argentina (inflación, dólar, tasas) actualizados desde APIs públicas. Aparecen en "Datos del negocio". Cuando el usuario pregunte por inflación, dólar o tasas, usá esos datos concretos. Son reales y actuales.
 """
 
 
 def _build_context_summary(context: Dict) -> str:
-    """Resume el contexto del negocio para el system prompt."""
+    """Resume el contexto del negocio + datos económicos para el system prompt."""
     parts = []
     if context.get("cash_now") is not None:
         parts.append(f"Caja actual: ${context['cash_now']:,.0f}")
@@ -75,6 +85,31 @@ def _build_context_summary(context: Dict) -> str:
     if context.get("products"):
         names = [p["name"] for p in context["products"][:5]]
         parts.append(f"Productos principales: {', '.join(names)}")
+
+    # Datos macroeconómicos reales de Argentina (APIs públicas)
+    econ = context.get("economic")
+    if econ:
+        parts.append("\n--- Datos macroeconómicos Argentina (actualizados) ---")
+        inflation = econ.get("inflation", {})
+        if inflation.get("monthly_rate") is not None:
+            parts.append(f"Inflación mensual: {inflation['monthly_rate']}% (fuente: {inflation.get('source', 'N/A')}, fecha: {inflation.get('date', 'N/A')})")
+        dollar = econ.get("dollar", {})
+        if dollar.get("blue"):
+            blue = dollar["blue"]
+            parts.append(f"Dólar blue: compra ${blue.get('compra', 'N/A')} / venta ${blue.get('venta', 'N/A')}")
+        if dollar.get("oficial"):
+            oficial = dollar["oficial"]
+            parts.append(f"Dólar oficial: compra ${oficial.get('compra', 'N/A')} / venta ${oficial.get('venta', 'N/A')}")
+        rates = econ.get("rates", {})
+        if rates.get("plazo_fijo_anual") is not None:
+            parts.append(f"Tasa plazo fijo TNA: {rates['plazo_fijo_anual']}%")
+    elif context.get("inflation_monthly") is not None:
+        parts.append(f"\nInflación mensual: {context['inflation_monthly']}%")
+        if context.get("dollar_blue") is not None:
+            parts.append(f"Dólar blue venta: ${context['dollar_blue']}")
+        if context.get("plazo_fijo_tna") is not None:
+            parts.append(f"Tasa plazo fijo TNA: {context['plazo_fijo_tna']}%")
+
     return "\n".join(parts) if parts else "Sin datos del negocio cargados aún."
 
 
