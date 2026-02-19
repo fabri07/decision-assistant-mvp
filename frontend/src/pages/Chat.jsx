@@ -382,28 +382,42 @@ export default function Chat() {
       {/* Main Chat Area */}
       <div className="flex flex-col flex-1 h-screen min-w-0">
         {/* Simplified Header */}
-        <header className="flex items-center justify-between px-6 py-3 border-b border-border-light dark:border-border-dark bg-bg-primary">
-          <div className="flex items-center gap-3">
-            {/* Sidebar toggle */}
+        <header className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-border-light dark:border-border-dark bg-bg-primary">
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Mobile hamburger menu */}
             <button
               onClick={() => setLeftSidebarCollapsed(!leftSidebarCollapsed)}
               className="p-2 hover:bg-bg-secondary rounded-lg transition-colors"
               title={leftSidebarCollapsed ? "Mostrar panel izquierdo" : "Ocultar panel izquierdo"}
+              aria-label="Toggle left sidebar"
             >
-              <span className="text-xl">{leftSidebarCollapsed ? '☰' : '◀'}</span>
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                {leftSidebarCollapsed ? (
+                  <>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                  </>
+                ) : (
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+                )}
+              </svg>
             </button>
 
             {currentConversation && (
-              <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300">
+              <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 truncate max-w-[140px] sm:max-w-none">
                 {currentConversation.title || "Conversación"}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
-            <button onClick={async () => { await logout(); navigate("/"); }} className="text-sm px-3 py-1.5 hover:bg-bg-secondary rounded-lg transition-colors">
+            <button onClick={async () => { await logout(); navigate("/"); }} className="text-sm px-2 sm:px-3 py-1.5 hover:bg-bg-secondary rounded-lg transition-colors hidden sm:inline-flex">
               Salir
+            </button>
+            <button onClick={async () => { await logout(); navigate("/"); }} className="p-2 hover:bg-bg-secondary rounded-lg transition-colors sm:hidden" aria-label="Cerrar sesión">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
             </button>
 
             {/* Right sidebar toggle */}
@@ -411,8 +425,15 @@ export default function Chat() {
               onClick={() => setRightSidebarCollapsed(!rightSidebarCollapsed)}
               className="p-2 hover:bg-bg-secondary rounded-lg transition-colors"
               title={rightSidebarCollapsed ? "Mostrar panel derecho" : "Ocultar panel derecho"}
+              aria-label="Toggle right sidebar"
             >
-              <span className="text-xl">{rightSidebarCollapsed ? '☰' : '▶'}</span>
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                {rightSidebarCollapsed ? (
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+                ) : (
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                )}
+              </svg>
             </button>
           </div>
         </header>

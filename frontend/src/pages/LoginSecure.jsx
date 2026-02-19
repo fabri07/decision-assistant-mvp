@@ -7,6 +7,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
+import VektorLogo from "../components/VektorLogo";
 
 export default function LoginSecure() {
   const navigate = useNavigate();
@@ -134,9 +135,15 @@ export default function LoginSecure() {
   }, [codigo, step]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
-      <div className="w-full max-w-md">
-        <Card className="bg-slate-800/60 border-slate-700/60">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 relative overflow-hidden">
+      {/* Background decorative blurs */}
+      <div className="absolute top-1/4 -left-20 w-72 h-72 bg-brand-500/20 rounded-full blur-3xl" />
+      <div className="absolute bottom-1/4 -right-20 w-72 h-72 bg-sky-500/15 rounded-full blur-3xl" />
+      <div className="w-full max-w-md relative z-10">
+        <div className="flex justify-center mb-6">
+          <VektorLogo className="w-[180px] h-auto opacity-95" showText={false} />
+        </div>
+        <Card className="bg-slate-800/40 backdrop-blur-xl border-slate-700/40 shadow-2xl shadow-black/20">
           <CardHeader>
             <CardTitle>{step === 1 ? "Iniciar sesion" : "Verificacion OTP"}</CardTitle>
             <CardDescription>
@@ -158,7 +165,7 @@ export default function LoginSecure() {
                     onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
                     required
                     placeholder="juan@ejemplo.com"
-                    className="mt-1 bg-slate-700/60 border-slate-600 text-white"
+                    className="mt-1 bg-slate-700/40 backdrop-blur-sm border-slate-600/50 text-white placeholder:text-slate-400 focus:border-brand-400/60 focus:ring-brand-400/20"
                   />
                 </div>
                 <div>
@@ -170,7 +177,7 @@ export default function LoginSecure() {
                     onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
                     required
                     placeholder="Tu contrasena"
-                    className="mt-1 bg-slate-700/60 border-slate-600 text-white"
+                    className="mt-1 bg-slate-700/40 backdrop-blur-sm border-slate-600/50 text-white placeholder:text-slate-400 focus:border-brand-400/60 focus:ring-brand-400/20"
                   />
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
@@ -200,7 +207,7 @@ export default function LoginSecure() {
                       onChange={(e) => handleCodeChange(index, e.target.value)}
                       onKeyDown={(e) => handleCodeKeyDown(index, e)}
                       onPaste={handleCodePaste}
-                      className="w-12 h-14 text-center text-xl font-bold bg-slate-700/60 border-slate-600 text-white"
+                      className="w-12 h-14 text-center text-xl font-bold bg-slate-700/40 backdrop-blur-sm border-slate-600/50 text-white focus:border-brand-400/60 focus:ring-brand-400/20"
                     />
                   ))}
                 </div>
@@ -234,4 +241,3 @@ export default function LoginSecure() {
     </div>
   );
 }
-
