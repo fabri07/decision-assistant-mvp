@@ -140,18 +140,37 @@ def connect_provider(
 @router.get("/{provider}/callback")
 def oauth_callback(
     provider: str,
-    code: str,
-    state: str,
+    code: Optional[str] = None,
+    state: Optional[str] = None,
+    error: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """Callback de OAuth2. Intercambia code por tokens y los almacena."""
+    if error:
+        raise HTTPException(status_code=400, detail=f"OAuth error: {error}")
+    
+    if not code or not state:
+        raise HTTPException(status_code=400, detail="Missing code or state parameters")
+
     parts = state.split(":")
     if len(parts) != 3:
         raise HTTPException(status_code=400, detail="Invalid state parameter")
 
     business_id, expected_provider, user_id = parts
-    if expected_provider != provider:
-        raise HTTPException(status_code=400, detail="Provider mismatch")
+    
+    # Permitir que 'google' actúe como callback genérico para servicios de Google
+    is_google_service = False
+    if expected_provider in PROVIDERS and PROVIDERS[expected_provider].get("type") == "google":
+        is_google_service = True
+
+    if provider == "google" and is_google_service:
+        # Mismatch aceptable: la URL es /google/callback pero el servicio real es gmail/etc
+        pass
+    elif expected_provider != provider:
+        raise HTTPException(status_code=400, detail=f"Provider mismatch: expected {expected_provider}, got {provider}")
+
+    # Continuamos usando expected_provider para buscar la integración
+    target_provider = expected_provider
 
     from app.connectors.google_oauth import GoogleOAuthHelper
     oauth = GoogleOAuthHelper()
@@ -159,15 +178,15 @@ def oauth_callback(
 
     integration = db.query(Integration).filter(
         Integration.business_id == business_id,
-        Integration.provider == provider,
+        Integration.provider == target_provider,
     ).first()
 
     if not integration:
         integration = Integration(
             business_id=business_id,
-            provider=provider,
+            provider=target_provider,
             status="active",
-            scopes=_get_google_scopes(provider),
+            scopes=_get_google_scopes(target_provider),
             authorized_by=user_id,
             authorized_at=datetime.utcnow(),
         )
@@ -194,7 +213,7 @@ def oauth_callback(
     integration.revoked_at = None
     db.commit()
 
-    return {"status": "connected", "provider": provider}
+    return {"status": "connected", "provider": target_provider}
 
 
 @router.delete("/{provider}/disconnect")

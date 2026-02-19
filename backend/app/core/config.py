@@ -23,7 +23,7 @@ try:
         database_url: str = "sqlite:///dev.db"
 
         # CORS
-        cors_origins: str = "http://localhost:5173"
+        cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
         # JWT
         jwt_secret_key: str = _JWT_DEV_DEFAULT
