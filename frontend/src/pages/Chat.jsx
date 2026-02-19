@@ -9,18 +9,14 @@ import EconomicWidget from "../components/EconomicWidget";
 import PeriodicAnalysisPanel from "../components/PeriodicAnalysisPanel";
 import LeftSidebar from "../components/LeftSidebar";
 import RightSidebar from "../components/RightSidebar";
+import VektorLogo from "../components/VektorLogo";
 
 export default function Chat() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const userId = user?.id;
   const businessId = user?.business_id;
-  const [messages, setMessages] = useState([
-    {
-      sender: "agent",
-      content: "Hola, ¿te ayudo con tus tareas? Podés usar las categorías del panel derecho o escribir directamente tu consulta."
-    }
-  ]);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -168,13 +164,8 @@ export default function Chat() {
         .catch(err => console.error("Error loading messages", err))
         .finally(() => setLoading(false));
     } else {
-      // Reset to default
-      setMessages([
-        {
-          sender: "agent",
-          content: "Hola, ¿te ayudo con tus tareas? Podés usar las categorías del panel derecho o escribir directamente tu consulta."
-        }
-      ]);
+      // Reset to empty chat
+      setMessages([]);
     }
   }, [currentConversation]);
 
@@ -339,12 +330,7 @@ export default function Chat() {
     setAnalysisPanel(null);
     setError(null);
     setAttachedFiles([]);
-    setMessages([
-      {
-        sender: "agent",
-        content: "Hola, ¿te ayudo con tus tareas? Podés usar las categorías del panel derecho o escribir directamente tu consulta."
-      }
-    ]);
+    setMessages([]);
     // Send message with category hint after state reset
     setTimeout(() => sendMessage(message, categoryId, true), 50);
   };
@@ -401,6 +387,7 @@ export default function Chat() {
                 )}
               </svg>
             </button>
+            <VektorLogo className="w-[112px] sm:w-[140px] h-auto" />
 
             {currentConversation && (
               <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 truncate max-w-[140px] sm:max-w-none">
@@ -467,19 +454,6 @@ export default function Chat() {
 
         {/* Messages Area */}
         <section className="flex-1 overflow-y-auto px-6 py-6 space-y-4">
-          {/* Welcome message for new chats */}
-          {!currentConversation && messages.length === 1 && (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center max-w-md">
-                <h2 className="text-4xl font-semibold mb-4 bg-gradient-to-r from-brand-600 to-brand-400 bg-clip-text text-transparent">
-                  ¿te ayudo con tus tareas?
-                </h2>
-                <p className="text-base text-text-secondary">
-                  Usá las categorías del panel derecho o escribí directamente tu consulta
-                </p>
-              </div>
-            </div>
-          )}
         {messages.map((message, index) => (
           <motion.div
             key={`${message.sender}-${index}`}
@@ -618,6 +592,9 @@ export default function Chat() {
 
         {/* Input Area */}
         <footer className="px-6 py-4 border-t border-border-light dark:border-border-dark bg-bg-secondary">
+          <div className="mx-auto mb-3 flex justify-start">
+            <VektorLogo className="w-[120px] sm:w-[140px] h-auto opacity-90" />
+          </div>
           <div className="mx-auto flex gap-3 items-center">
             <FileUploadButton onFileSelect={handleFileSelect} disabled={loading} />
             <input
@@ -625,7 +602,7 @@ export default function Chat() {
               onChange={(e) => setInput(e.target.value)}
               onKeyPress={handleKeyPress}
               className="chat-input flex-1"
-              placeholder="hablemos de tu negocio..."
+              placeholder="Escribe tu mensaje..."
               disabled={loading}
             />
             <button

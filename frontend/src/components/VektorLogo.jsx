@@ -1,42 +1,72 @@
 export default function VektorLogo({ className = "", showText = true }) {
   return (
     <svg
-      viewBox={showText ? "0 0 520 360" : "0 0 320 220"}
+      viewBox={showText ? "0 0 400 380" : "0 0 400 240"}
       className={className}
       role="img"
-      aria-label="Vektor"
+      aria-label="Véktor"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
-        <linearGradient id="vektor-dark" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#12355F" />
-          <stop offset="100%" stopColor="#071C3A" />
+        <linearGradient id="vk-navy" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#1A365D" />
+          <stop offset="100%" stopColor="#12284A" />
         </linearGradient>
-        <linearGradient id="vektor-blue" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#0B58B0" />
-          <stop offset="100%" stopColor="#1AA0F2" />
+        <linearGradient id="vk-blue" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#2563EB" />
+          <stop offset="50%" stopColor="#3B82F6" />
+          <stop offset="100%" stopColor="#60A5FA" />
         </linearGradient>
       </defs>
 
-      <path d="M130 90 L210 190 L250 165 L180 70 Z" fill="url(#vektor-dark)" />
-      <path d="M130 90 L250 210 L300 155 L250 165 L210 190 Z" fill="url(#vektor-dark)" />
+      {/* ---- Icon: Checkmark + Arrow ---- */}
+      <g transform="translate(100, 10)">
+        {/* Left wing of the V/check */}
+        <polygon
+          points="32,52 72,120 96,104 68,56"
+          fill="url(#vk-navy)"
+        />
+        {/* Main body of the check */}
+        <polygon
+          points="90,118 96,116 122,145 152,108 172,112 174,130 126,195"
+          fill="url(#vk-navy)"
+        />
 
-      <path d="M290 150 L340 110 L360 114 L320 154 Z" fill="url(#vektor-blue)" />
-      <path d="M340 110 L390 70 L410 74 L360 114 Z" fill="url(#vektor-blue)" />
-      <path d="M388 72 L436 46 L414 116 L401 94 L374 93 Z" fill="url(#vektor-blue)" />
+        {/* Arrow segment 1 (bottom) */}
+        <polygon
+          points="148,102 180,60 198,62 172,104"
+          fill="url(#vk-blue)"
+        />
+        {/* Arrow segment 2 (middle) */}
+        <polygon
+          points="176,107 206,72 224,73 200,106"
+          fill="url(#vk-blue)"
+        />
+        {/* Arrow segment 3 (top - arrowhead) */}
+        <polygon
+          points="218,68 248,42 264,32 252,88 240,68"
+          fill="url(#vk-blue)"
+        />
+      </g>
 
+      {/* ---- Text: VÉKTOR ---- */}
       {showText && (
-        <text
-          x="260"
-          y="302"
-          textAnchor="middle"
-          fontSize="78"
-          fontWeight="700"
-          letterSpacing="2"
-          fill="url(#vektor-dark)"
-          fontFamily="Segoe UI, Arial, sans-serif"
-        >
-          VEKTOR
-        </text>
+        <g transform="translate(200, 310)">
+          {/* V is larger (small-cap style) */}
+          <text
+            x="0"
+            y="0"
+            textAnchor="middle"
+            fill="url(#vk-navy)"
+            fontFamily="'Plus Jakarta Sans', 'Inter', 'Montserrat', system-ui, sans-serif"
+            fontWeight="800"
+            letterSpacing="6"
+          >
+            <tspan fontSize="72" dy="0">V</tspan>
+            <tspan fontSize="56" dy="0">ÉKTOR</tspan>
+          </text>
+        </g>
       )}
     </svg>
   );
