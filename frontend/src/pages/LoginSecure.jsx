@@ -23,6 +23,7 @@ export default function LoginSecure() {
   const [canResend, setCanResend] = useState(true);
   const [countdown, setCountdown] = useState(0);
   const codeRefs = useRef([]);
+  const verifyingRef = useRef(false);
 
   useEffect(() => {
     logUxEvent("login_view", { screen: "login", step: "credentials" });
@@ -63,8 +64,9 @@ export default function LoginSecure() {
 
   const handleVerifyCode = async () => {
     const otp = codigo.join("");
-    if (otp.length !== 6 || !userId) return;
+    if (otp.length !== 6 || !userId || verifyingRef.current) return;
 
+    verifyingRef.current = true;
     setLoading(true);
     setError("");
     setSuccessMessage("");
@@ -83,6 +85,7 @@ export default function LoginSecure() {
       logUxEvent("login_otp_error", { user_id: userId, screen: "login", step: "otp", metadata: { error: message } });
     } finally {
       setLoading(false);
+      verifyingRef.current = false;
     }
   };
 

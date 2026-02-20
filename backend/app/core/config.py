@@ -1,17 +1,19 @@
-import os
+﻿import os
 import secrets
 import warnings
 from functools import lru_cache
+from pathlib import Path
 from typing import List, Optional
 
 # Default only used in dev/test; production MUST set JWT_SECRET_KEY env var
 _JWT_DEV_DEFAULT = secrets.token_urlsafe(32)
+_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 
     class Settings(BaseSettings):
-        model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+        model_config = SettingsConfigDict(env_file=_ENV_FILE, env_file_encoding="utf-8")
 
         # App
         app_name: str = "Decision Assistant MVP"
@@ -76,14 +78,16 @@ try:
 
         def validate_production(self) -> None:
             """Fail fast if critical secrets are missing in production."""
-            if self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+            if self.is_production and (
+                not self.jwt_secret_key or self.jwt_secret_key == _JWT_DEV_DEFAULT
+            ):
                 raise RuntimeError(
                     "JWT_SECRET_KEY env var is required in production. "
                     "Set it to a stable, random secret."
                 )
-            if not self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+            if not self.is_production and self.jwt_secret_key == _JWT_DEV_DEFAULT:
                 warnings.warn(
-                    "JWT_SECRET_KEY not set — using random default. "
+                    "JWT_SECRET_KEY not set - using random default. "
                     "Tokens will be invalidated on restart.",
                     stacklevel=2,
                 )
@@ -131,14 +135,16 @@ except ImportError:
             return self.environment == "production"
 
         def validate_production(self) -> None:
-            if self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+            if self.is_production and (
+                not self.jwt_secret_key or self.jwt_secret_key == _JWT_DEV_DEFAULT
+            ):
                 raise RuntimeError(
                     "JWT_SECRET_KEY env var is required in production. "
                     "Set it to a stable, random secret."
                 )
-            if not self.is_production and not os.environ.get("JWT_SECRET_KEY"):
+            if not self.is_production and self.jwt_secret_key == _JWT_DEV_DEFAULT:
                 warnings.warn(
-                    "JWT_SECRET_KEY not set — using random default. "
+                    "JWT_SECRET_KEY not set - using random default. "
                     "Tokens will be invalidated on restart.",
                     stacklevel=2,
                 )
