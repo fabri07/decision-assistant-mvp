@@ -368,8 +368,8 @@ export default function Chat() {
       {/* Main Chat Area */}
       <div className="flex flex-col flex-1 h-screen min-w-0">
         {/* Simplified Header */}
-        <header className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-border-light dark:border-border-dark bg-bg-primary">
-          <div className="flex items-center gap-2 sm:gap-3">
+        <header className="flex items-center justify-between px-4 h-12 border-b border-border-light dark:border-border-dark bg-bg-primary">
+          <div className="flex items-center gap-2">
             {/* Mobile hamburger menu */}
             <button
               onClick={() => setLeftSidebarCollapsed(!leftSidebarCollapsed)}
@@ -387,7 +387,8 @@ export default function Chat() {
                 )}
               </svg>
             </button>
-            <VektorLogo className="w-[112px] sm:w-[140px] h-auto" />
+            <VektorLogo showText={false} className="w-[22px] h-[22px] flex-shrink-0" />
+            <span className="text-sm font-bold tracking-tight">Vektor</span>
 
             {currentConversation && (
               <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-100 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 truncate max-w-[140px] sm:max-w-none">
