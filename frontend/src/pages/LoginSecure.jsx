@@ -64,7 +64,14 @@ export default function LoginSecure() {
 
   const handleVerifyCode = async () => {
     const otp = codigo.join("");
-    if (otp.length !== 6 || !userId || verifyingRef.current) return;
+    if (otp.length !== 6) return;
+    if (!userId) {
+      setError("Sesión expirada. Volvé a ingresar tus credenciales.");
+      setStep(1);
+      setCodigo(["", "", "", "", "", ""]);
+      return;
+    }
+    if (verifyingRef.current) return;
 
     verifyingRef.current = true;
     setLoading(true);
@@ -150,7 +157,7 @@ export default function LoginSecure() {
           <CardHeader>
             <CardTitle>{step === 1 ? "Iniciar sesion" : "Verificacion OTP"}</CardTitle>
             <CardDescription>
-              {step === 1 ? "Ingresa tus credenciales" : `Enviamos un codigo a ${userEmail}`}
+              {step === 1 ? "Ingresa tus credenciales" : `Enviamos un codigo a ${userEmail || formData.email}`}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

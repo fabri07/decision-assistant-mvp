@@ -34,7 +34,7 @@ class RegistroRequest(BaseModel):
     email: EmailStr
     password: str
     nombre: str
-    telefono: str
+    telefono: str = ""  # Requerido sólo si metodo_verificacion es "phone" o "both"
     metodo_verificacion: str = "email"  # "email", "phone", o "both"
 
 

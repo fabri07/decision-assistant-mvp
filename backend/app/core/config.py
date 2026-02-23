@@ -39,6 +39,14 @@ try:
         twilio_phone_number: Optional[str] = None
         resend_api_key: Optional[str] = None
 
+        # SMTP Email (alternativa gratuita a Resend - usar Gmail u otro)
+        smtp_host: Optional[str] = None
+        smtp_port: int = 587
+        smtp_user: Optional[str] = None
+        smtp_password: Optional[str] = None
+        smtp_from: Optional[str] = None
+        smtp_tls: bool = True
+
         # Redis (para Celery)
         redis_url: str = "redis://localhost:6379/0"
 
@@ -110,6 +118,12 @@ except ImportError:
         twilio_auth_token: Optional[str] = None
         twilio_phone_number: Optional[str] = None
         resend_api_key: Optional[str] = None
+        smtp_host: Optional[str] = None
+        smtp_port: int = 587
+        smtp_user: Optional[str] = None
+        smtp_password: Optional[str] = None
+        smtp_from: Optional[str] = None
+        smtp_tls: bool = True
         redis_url: str = "redis://localhost:6379/0"
         max_login_attempts: int = 5
         lockout_minutes: int = 30
