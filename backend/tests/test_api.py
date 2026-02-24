@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 """Tests para los endpoints de la API."""
 import pytest
 
@@ -62,6 +64,71 @@ class TestAuthEndpoints:
             "password": "wrongpassword",
         })
         assert response.status_code in [401, 404]
+
+
+    def test_login_verify_rate_limited_after_failed_attempts(self, client, db_session):
+        """Bloquea verificación OTP cuando excede intentos fallidos en ventana."""
+        from app.models import User, AuthLog
+        from app.services.password_service import PasswordService
+
+        user = User(
+            email="otp-limit@test.com",
+            password_hash=PasswordService.hash_password("StrongPass1"),
+            email_verified=True,
+            phone_verified=False,
+        )
+        db_session.add(user)
+        db_session.commit()
+        db_session.refresh(user)
+
+        for _ in range(5):
+            db_session.add(AuthLog(
+                user_id=user.id,
+                event_type="login_verify",
+                success=False,
+                created_at=datetime.utcnow() - timedelta(minutes=1),
+            ))
+        db_session.commit()
+
+        response = client.post("/auth/login-verify", json={
+            "user_id": user.id,
+            "codigo": "123456",
+        })
+        assert response.status_code == 429
+
+    def test_reenviar_codigo_invalidates_previous_active_code(self, client, db_session):
+        """Al reenviar código, invalida OTP previo todavía vigente."""
+        from app.models import User, VerificationCode
+        from app.services.password_service import PasswordService
+
+        user = User(
+            email="resend@test.com",
+            password_hash=PasswordService.hash_password("StrongPass1"),
+            email_verified=False,
+            phone_verified=True,
+        )
+        db_session.add(user)
+        db_session.commit()
+        db_session.refresh(user)
+
+        old_code = VerificationCode(
+            user_id=user.id,
+            type="email",
+            code="111111",
+            expires_at=datetime.utcnow() + timedelta(minutes=10),
+            used=False,
+        )
+        db_session.add(old_code)
+        db_session.commit()
+
+        response = client.post("/auth/reenviar-codigo", json={
+            "user_id": user.id,
+            "type": "email",
+        })
+        assert response.status_code == 200
+
+        db_session.refresh(old_code)
+        assert old_code.used is True
 
 
 class TestChatEndpoints:

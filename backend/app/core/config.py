@@ -54,6 +54,8 @@ try:
         max_login_attempts: int = 5
         lockout_minutes: int = 30
         verification_code_expire_minutes: int = 10
+        verification_max_attempts: int = 5
+        verification_attempt_window_minutes: int = 15
 
         # Credential Vault
         credential_encryption_key: Optional[str] = None
@@ -128,6 +130,8 @@ except ImportError:
         max_login_attempts: int = 5
         lockout_minutes: int = 30
         verification_code_expire_minutes: int = 10
+        verification_max_attempts: int = 5
+        verification_attempt_window_minutes: int = 15
         credential_encryption_key: Optional[str] = None
         google_client_id: Optional[str] = None
         google_client_secret: Optional[str] = None

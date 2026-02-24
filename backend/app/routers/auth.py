@@ -60,6 +60,7 @@ class ReenvioCodigoRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    otp_channel: Optional[str] = "email"  # email o phone
 
 
 class LoginStep1Response(BaseModel):
@@ -135,6 +136,36 @@ def get_client_ip(request: Request) -> str:
 # =============================================================================
 # ENDPOINTS
 # =============================================================================
+
+
+def too_many_verification_attempts(db: Session, user_id: str, event_type: str) -> bool:
+    """Aplica rate limit a intentos fallidos de verificación OTP por ventana de tiempo."""
+    ventana = datetime.utcnow() - timedelta(minutes=settings.verification_attempt_window_minutes)
+    intentos = db.query(AuthLog).filter(
+        AuthLog.user_id == user_id,
+        AuthLog.event_type == event_type,
+        AuthLog.success == False,
+        AuthLog.created_at >= ventana,
+    ).count()
+    return intentos >= settings.verification_max_attempts
+
+
+def elegir_canal_login_otp(user: User, canal_solicitado: Optional[str]) -> str:
+    """Determina el mejor canal OTP disponible para login."""
+    canal = (canal_solicitado or "email").lower()
+    if canal not in ("email", "phone"):
+        canal = "email"
+
+    if canal == "phone" and user.phone_verified and user.phone:
+        return "phone"
+
+    if user.email_verified:
+        return "email"
+
+    if user.phone_verified and user.phone:
+        return "phone"
+
+    raise HTTPException(status_code=403, detail="Tu cuenta no tiene un canal de verificación activo")
 
 @router.post("/registro", response_model=RegistroResponse)
 def registrar_usuario(
@@ -283,6 +314,7 @@ def registrar_usuario(
 @router.post("/verificar")
 def verificar_codigo(
     data: VerificacionRequest,
+    request: Request,
     db: Session = Depends(get_db)
 ):
     """
@@ -291,7 +323,10 @@ def verificar_codigo(
     
     if data.type not in ("email", "phone"):
         raise HTTPException(status_code=400, detail="Tipo inválido. Usar 'email' o 'phone'")
-    
+
+    if too_many_verification_attempts(db, data.user_id, f"verify_{data.type}"):
+        raise HTTPException(status_code=429, detail="Demasiados intentos de verificación. Esperá unos minutos.")
+
     # Buscar código
     codigo = db.query(VerificationCode).filter(
         VerificationCode.user_id == data.user_id,
@@ -301,10 +336,12 @@ def verificar_codigo(
     ).order_by(VerificationCode.created_at.desc()).first()
     
     if not codigo:
+        log_auth_event(db, data.user_id, f"verify_{data.type}", False, request, {"razon": "codigo_invalido"})
         raise HTTPException(status_code=400, detail="Código inválido o ya usado")
     
     # Verificar expiración
     if datetime.utcnow() > codigo.expires_at:
+        log_auth_event(db, data.user_id, f"verify_{data.type}", False, request, {"razon": "codigo_expirado"})
         raise HTTPException(status_code=400, detail="Código expirado. Solicitá uno nuevo.")
     
     # Marcar código como usado
@@ -320,8 +357,9 @@ def verificar_codigo(
     else:
         user.phone_verified = True
     
+    log_auth_event(db, data.user_id, f"verify_{data.type}", True, request)
     db.commit()
-    
+
     # Verificar si completó ambas verificaciones
     ambas_verificadas = user.email_verified and user.phone_verified
     
@@ -380,6 +418,14 @@ def reenviar_codigo(
             detail="Demasiados intentos. Intentá de nuevo en 1 hora."
         )
     
+    # Invalidar códigos previos no usados para evitar acumulación de OTP válidos
+    db.query(VerificationCode).filter(
+        VerificationCode.user_id == data.user_id,
+        VerificationCode.type == data.type,
+        VerificationCode.used == False,
+        VerificationCode.expires_at > datetime.utcnow(),
+    ).update({"used": True}, synchronize_session=False)
+
     # Generar nuevo código
     nuevo_codigo = generar_codigo_verificacion(6)
     expires_at = datetime.utcnow() + timedelta(minutes=settings.verification_code_expire_minutes)
@@ -466,13 +512,19 @@ def login(
             detail=f"Email o contraseña incorrectos. Intentos restantes: {restantes}"
         )
 
-    # Verificar que email esté verificado (del registro)
-    if not user.email_verified:
-        raise HTTPException(status_code=403, detail="Verificá tu email antes de iniciar sesión")
+    # Verificar que exista al menos un canal de verificación activo
+    canal_login = elegir_canal_login_otp(user, data.otp_channel)
 
     # Credenciales válidas — generar y enviar código de login
     codigo = generar_codigo_verificacion(6)
     expires_at = datetime.utcnow() + timedelta(minutes=settings.verification_code_expire_minutes)
+
+    db.query(VerificationCode).filter(
+        VerificationCode.user_id == user.id,
+        VerificationCode.type == "login",
+        VerificationCode.used == False,
+        VerificationCode.expires_at > datetime.utcnow(),
+    ).update({"used": True}, synchronize_session=False)
 
     db.add(VerificationCode(
         user_id=user.id,
@@ -490,17 +542,23 @@ def login(
     log_auth_event(db, user.id, "login_code_sent", True, request)
     db.commit()
 
-    # Enviar código por email
+    # Enviar código por canal elegido
     try:
-        email_service = get_email_service()
-        email_service.enviar_codigo_verificacion(user.email, codigo, user.name or "")
+        if canal_login == "phone":
+            sms_service = get_sms_service()
+            sms_service.enviar_codigo_verificacion(user.phone, codigo)
+            mensaje = "Te enviamos un código de verificación a tu teléfono."
+        else:
+            email_service = get_email_service()
+            email_service.enviar_codigo_verificacion(user.email, codigo, user.name or "")
+            mensaje = "Te enviamos un código de verificación a tu email."
     except Exception:
-        pass  # Código persistido, usuario puede pedir reenvío
+        mensaje = "Generamos tu código de verificación. Si no lo recibís, pedí reenvío."
 
     return LoginStep1Response(
         user_id=user.id,
         email=user.email,
-        mensaje="Te enviamos un código de verificación a tu email.",
+        mensaje=mensaje,
     )
 
 
@@ -513,6 +571,9 @@ def login_verify(
     """
     Login paso 2: verifica código y devuelve tokens.
     """
+
+    if too_many_verification_attempts(db, data.user_id, "login_verify"):
+        raise HTTPException(status_code=429, detail="Demasiados intentos de verificación. Iniciá sesión de nuevo en unos minutos.")
 
     # Buscar código de tipo "login"
     codigo = db.query(VerificationCode).filter(
@@ -527,6 +588,7 @@ def login_verify(
         raise HTTPException(status_code=400, detail="Código inválido o ya usado")
 
     if datetime.utcnow() > codigo.expires_at:
+        log_auth_event(db, data.user_id, "login_verify", False, request, {"razon": "codigo_expirado"})
         raise HTTPException(status_code=400, detail="Código expirado. Iniciá sesión de nuevo.")
 
     # Marcar código como usado
@@ -616,6 +678,13 @@ def login_reenviar_codigo(
 
     codigo = generar_codigo_verificacion(6)
     expires_at = datetime.utcnow() + timedelta(minutes=settings.verification_code_expire_minutes)
+
+    db.query(VerificationCode).filter(
+        VerificationCode.user_id == user.id,
+        VerificationCode.type == "login",
+        VerificationCode.used == False,
+        VerificationCode.expires_at > datetime.utcnow(),
+    ).update({"used": True}, synchronize_session=False)
 
     db.add(VerificationCode(
         user_id=user.id,
